@@ -1,0 +1,77 @@
+package com.sitecheck.app.data.local
+
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import androidx.room.Relation
+import androidx.room.TypeConverter
+
+enum class SyncStatus {
+    PENDING,
+    SYNCED
+}
+
+enum class ChecklistItemStatus {
+    PASS,
+    FAIL,
+    NA
+}
+
+@Entity(tableName = "inspections")
+data class Inspection(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    val siteName: String,
+    val siteAddress: String,
+    val inspectorName: String,
+    val createdAtEpochMs: Long = System.currentTimeMillis(),
+    val syncStatus: SyncStatus = SyncStatus.PENDING,
+    val signatureFilePath: String? = null
+)
+
+@Entity(
+    tableName = "checklist_items",
+    foreignKeys = [
+        ForeignKey(
+            entity = Inspection::class,
+            parentColumns = ["id"],
+            childColumns = ["inspectionId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("inspectionId")]
+)
+data class ChecklistItem(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    val inspectionId: Long,
+    val title: String,
+    val status: ChecklistItemStatus = ChecklistItemStatus.NA,
+    val notes: String = "",
+    val photoFilePath: String? = null
+)
+
+data class InspectionWithItems(
+    @Embedded val inspection: Inspection,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "inspectionId"
+    )
+    val items: List<ChecklistItem>
+)
+
+class SiteCheckConverters {
+    @TypeConverter
+    fun fromSyncStatus(value: SyncStatus): String = value.name
+
+    @TypeConverter
+    fun toSyncStatus(value: String): SyncStatus = SyncStatus.valueOf(value)
+
+    @TypeConverter
+    fun fromChecklistItemStatus(value: ChecklistItemStatus): String = value.name
+
+    @TypeConverter
+    fun toChecklistItemStatus(value: String): ChecklistItemStatus = ChecklistItemStatus.valueOf(value)
+}
