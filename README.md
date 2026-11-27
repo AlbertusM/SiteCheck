@@ -44,7 +44,20 @@ ViewModels (InspectionViewModel / InspectionDetailViewModel)
 InspectionRepository
        ├──► Room Database (InspectionDao -> sitecheck.db)
        ├──► Internal File Storage (files/photos/, files/signatures/, files/reports/)
-       └──► WorkManager (InspectionSyncWorker -> NetworkType.CONNECTED)
+       └──► WorkManager (InspectionSyncWorker -> NetworkType.CONNECTED) ```text
+
+Data & Storage Design
+inspections Table: Stores id, siteName, siteAddress, inspectorName, createdAtEpochMs, syncStatus (PENDING | SYNCED), and signatureFilePath.
+
+checklist_items Table: Linked via ForeignKey.CASCADE on inspectionId; stores id, inspectionId, title, status (PASS | FAIL | NA), notes, and photoFilePath.
+
+Internal Storage Layout:
+
+files/photos/defect_<inspectionId>_<itemId>_<timestamp>.jpg
+
+files/signatures/sig_<inspectionId>.png
+
+files/reports/SiteCheck_Audit_<inspectionId>_<timestamp>.pdf
 
 app/src/main/java/com/sitecheck/app/
 ├── MainActivity.kt
@@ -78,6 +91,7 @@ app/src/main/java/com/sitecheck/app/
     │   └── SiteCheckNavHost.kt       # NavHost & SavedStateHandle photo result bridge
     └── theme/
         └── Theme.kt                  # High-contrast industrial Material 3 color schemes
+
 ---
 
 Getting Started
@@ -91,8 +105,8 @@ Android SDK: API 36 (compileSdk = 36, targetSdk = 36, minSdk = 26)
 Setup & Run
 Clone the repository:
 
-git clone [https://github.com/](https://github.com/)<your-username>/SiteCheck.git
-cd SiteCheck
+`git clone [https://github.com/](https://github.com/)<your-username>/SiteCheck.git
+cd SiteCheck`
 
 Open the project in Android Studio and allow Gradle to sync dependencies via gradle/libs.versions.toml.
 
@@ -117,14 +131,3 @@ Phase 4 — CameraX Photo Evidence: Integrated ProcessCameraProvider and ImageCa
 Phase 5 — Offline PDF Report Generator: Built an off-thread PdfDocument report generator with automatic page breaks, image downsampling, and FileProvider sharing.
 
 Phase 6 — WorkManager Background Sync Simulation: Implemented InspectionSyncWorker constrained to NetworkType.CONNECTED with exponential backoff to upload PENDING audits and flip status to SYNCED in real time.
-
-License
-This project is open-source and available under the MIT License.
-
-<ElicitationsGroup message="Continue polishing your SiteCheck repository:">
-  <Elicitation label="Add Room DAO instrumented tests" query="Write AndroidJUnit4 Room database tests for InspectionDao covering cascade delete, checklist updates, and pending sync queries."/>
-  <Elicitation label="Add GitHub Actions CI workflow" query="Create a GitHub Actions workflow YAML file to build SiteCheck and run unit tests on every push and pull request."/>
-  <Elicitation label="Add custom checklist templates" query="Extend InspectionRepository and NewInspectionScreen so inspectors can choose between Safety, Fire, and Property Handover templates."/>
-</ElicitationsGroup>
-
-<FollowUp label="Want me to add Room DAO tests or a GitHub Actions CI workflow next?" query="Write AndroidJUnit4 Room database tests for InspectionDao covering cascade delete, checklist updates, and pending sync queries."/>
