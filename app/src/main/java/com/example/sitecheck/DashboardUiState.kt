@@ -14,5 +14,7 @@ data class DashboardUiState(
     val inspections: List<InspectionWithItems> = emptyList(),
     val totalCount: Int = 0,
     val pendingSyncCount: Int = 0,
+    val isSyncQueuedOrRunning: Boolean = false,
+    val syncStatusMessage: String? = null,
     val formState: NewInspectionFormState = NewInspectionFormState()
 )

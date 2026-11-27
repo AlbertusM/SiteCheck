@@ -1,11 +1,14 @@
 package com.sitecheck.app.ui.inspection
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
 import com.sitecheck.app.data.local.Inspection
 import com.sitecheck.app.data.local.SyncStatus
 import com.sitecheck.app.data.repository.InspectionRepository
+import com.sitecheck.app.data.sync.InspectionSyncWorker
 import com.sitecheck.app.ui.dashboard.DashboardUiState
 import com.sitecheck.app.ui.dashboard.NewInspectionFormState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,20 +19,51 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+private data class SyncTrackerState(
+    val isActive: Boolean = false,
+    val message: String? = null
+)
+
 class InspectionViewModel(
+    private val appContext: Context,
     private val repository: InspectionRepository
 ) : ViewModel() {
 
     private val _formState = MutableStateFlow(NewInspectionFormState())
+    private val _syncTracker = MutableStateFlow(SyncTrackerState())
+
+    init {
+        viewModelScope.launch {
+            InspectionSyncWorker.observeWorkInfos(appContext).collect { workInfos ->
+                val latest = workInfos.firstOrNull()
+                val active = InspectionSyncWorker.isSyncRunning(workInfos)
+                val statusMessage = when (latest?.state) {
+                    WorkInfo.State.ENQUEUED -> "Queued sync (waiting for network)..."
+                    WorkInfo.State.RUNNING -> "Syncing pending inspections..."
+                    WorkInfo.State.SUCCEEDED -> "Pending inspections synced."
+                    WorkInfo.State.FAILED -> "Sync failed after retries."
+                    WorkInfo.State.CANCELLED -> "Sync cancelled."
+                    WorkInfo.State.BLOCKED, null -> null
+                }
+                _syncTracker.value = SyncTrackerState(
+                    isActive = active,
+                    message = statusMessage
+                )
+            }
+        }
+    }
 
     val uiState: StateFlow<DashboardUiState> = combine(
         repository.observeInspections(),
-        _formState
-    ) { inspections, form ->
+        _formState,
+        _syncTracker
+    ) { inspections, form, sync ->
         DashboardUiState(
             inspections = inspections,
             totalCount = inspections.size,
             pendingSyncCount = inspections.count { it.inspection.syncStatus == SyncStatus.PENDING },
+            isSyncQueuedOrRunning = sync.isActive,
+            syncStatusMessage = sync.message,
             formState = form
         )
     }.stateIn(
@@ -77,6 +111,10 @@ class InspectionViewModel(
         }
     }
 
+    fun triggerBackgroundSync() {
+        InspectionSyncWorker.enqueueSync(appContext)
+    }
+
     fun toggleSyncStatus(inspection: Inspection) {
         viewModelScope.launch {
             repository.toggleSyncStatus(inspection)
@@ -90,12 +128,14 @@ class InspectionViewModel(
     }
 
     companion object {
-        fun provideFactory(repository: InspectionRepository): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return InspectionViewModel(repository) as T
-                }
+        fun provideFactory(
+            appContext: Context,
+            repository: InspectionRepository
+        ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return InspectionViewModel(appContext.applicationContext, repository) as T
             }
+        }
     }
 }

@@ -17,6 +17,9 @@ class InspectionRepository(
     fun observeInspectionDetail(inspectionId: Long): Flow<InspectionWithItems?> =
         inspectionDao.observeInspectionWithItems(inspectionId)
 
+    suspend fun getPendingInspectionsForSync(): List<InspectionWithItems> =
+        inspectionDao.getPendingInspectionsWithItems()
+
     suspend fun createInspection(
         siteName: String,
         siteAddress: String,
@@ -57,6 +60,10 @@ class InspectionRepository(
 
     suspend fun updateSignatureFilePath(inspectionId: Long, signatureFilePath: String?) {
         inspectionDao.updateSignaturePath(inspectionId, signatureFilePath)
+    }
+
+    suspend fun markInspectionSynced(inspectionId: Long) {
+        inspectionDao.updateSyncStatus(inspectionId, SyncStatus.SYNCED)
     }
 
     suspend fun toggleSyncStatus(inspection: Inspection) {

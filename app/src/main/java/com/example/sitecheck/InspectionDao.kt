@@ -23,6 +23,10 @@ interface InspectionDao {
     @Query("SELECT * FROM inspections WHERE id = :inspectionId LIMIT 1")
     suspend fun getInspectionById(inspectionId: Long): Inspection?
 
+    @Transaction
+    @Query("SELECT * FROM inspections WHERE syncStatus = 'PENDING' ORDER BY createdAtEpochMs ASC")
+    suspend fun getPendingInspectionsWithItems(): List<InspectionWithItems>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertInspection(inspection: Inspection): Long
 
@@ -31,6 +35,9 @@ interface InspectionDao {
 
     @Update
     suspend fun updateInspection(inspection: Inspection)
+
+    @Query("UPDATE inspections SET syncStatus = :syncStatus WHERE id = :inspectionId")
+    suspend fun updateSyncStatus(inspectionId: Long, syncStatus: SyncStatus)
 
     @Query("UPDATE inspections SET signatureFilePath = :signatureFilePath WHERE id = :inspectionId")
     suspend fun updateSignaturePath(inspectionId: Long, signatureFilePath: String?)

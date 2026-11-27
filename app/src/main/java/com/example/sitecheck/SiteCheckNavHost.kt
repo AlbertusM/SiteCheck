@@ -31,7 +31,10 @@ fun SiteCheckNavHost(
     val context = LocalContext.current
     val application = context.applicationContext as SiteCheckApplication
     val inspectionViewModel: InspectionViewModel = viewModel(
-        factory = InspectionViewModel.provideFactory(application.repository)
+        factory = InspectionViewModel.provideFactory(
+            appContext = application,
+            repository = application.repository
+        )
     )
     val uiState by inspectionViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -47,6 +50,9 @@ fun SiteCheckNavHost(
                 },
                 onInspectionClick = { inspectionId ->
                     navController.navigate(Screen.InspectionDetail.createRoute(inspectionId))
+                },
+                onTriggerSync = {
+                    inspectionViewModel.triggerBackgroundSync()
                 },
                 onToggleSyncStatus = { inspection ->
                     inspectionViewModel.toggleSyncStatus(inspection)
