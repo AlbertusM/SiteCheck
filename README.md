@@ -44,21 +44,31 @@ ViewModels (InspectionViewModel / InspectionDetailViewModel)
 InspectionRepository
        ├──► Room Database (InspectionDao -> sitecheck.db)
        ├──► Internal File Storage (files/photos/, files/signatures/, files/reports/)
-       └──► WorkManager (InspectionSyncWorker -> NetworkType.CONNECTED) ```text
+       └──► WorkManager (InspectionSyncWorker -> NetworkType.CONNECTED)
+```
 
-Data & Storage Design
-inspections Table: Stores id, siteName, siteAddress, inspectorName, createdAtEpochMs, syncStatus (PENDING | SYNCED), and signatureFilePath.
+---
 
-checklist_items Table: Linked via ForeignKey.CASCADE on inspectionId; stores id, inspectionId, title, status (PASS | FAIL | NA), notes, and photoFilePath.
+## Data & Storage Design
 
-Internal Storage Layout:
+### Database Tables
 
+- **`inspections`**: Stores `id`, `siteName`, `siteAddress`, `inspectorName`, `createdAtEpochMs`, `syncStatus` (`PENDING` | `SYNCED`), and `signatureFilePath`.
+- **`checklist_items`**: Linked via `ForeignKey.CASCADE` on `inspectionId`; stores `id`, `inspectionId`, `title`, `status` (`PASS` | `FAIL` | `NA`), `notes`, and `photoFilePath`.
+
+### Internal Storage Layout
+
+```text
 files/photos/defect_<inspectionId>_<itemId>_<timestamp>.jpg
-
 files/signatures/sig_<inspectionId>.png
-
 files/reports/SiteCheck_Audit_<inspectionId>_<timestamp>.pdf
+```
 
+---
+
+## Project Structure
+
+```text
 app/src/main/java/com/sitecheck/app/
 ├── MainActivity.kt
 ├── SiteCheckApplication.kt
@@ -91,43 +101,47 @@ app/src/main/java/com/sitecheck/app/
     │   └── SiteCheckNavHost.kt       # NavHost & SavedStateHandle photo result bridge
     └── theme/
         └── Theme.kt                  # High-contrast industrial Material 3 color schemes
+```
 
 ---
 
-Getting Started
-Prerequisites
-Android Studio: Ladybug Feature Drop or newer
+## Getting Started
 
-JDK: Java 17
+### Prerequisites
 
-Android SDK: API 36 (compileSdk = 36, targetSdk = 36, minSdk = 26)
+- **Android Studio:** Ladybug Feature Drop or newer
+- **JDK:** Java 17
+- **Android SDK:** API 36 (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`)
 
-Setup & Run
-Clone the repository:
+### Setup & Run
 
-`git clone [https://github.com/](https://github.com/)<your-username>/SiteCheck.git
-cd SiteCheck`
+1. Clone the repository:
 
-Open the project in Android Studio and allow Gradle to sync dependencies via gradle/libs.versions.toml.
+   ```bash
+   git clone https://github.com/<your-username>/SiteCheck.git
+   cd SiteCheck
+   ```
 
-Ensure gradle.properties includes:
+2. Open the project in Android Studio and allow Gradle to sync dependencies via `gradle/libs.versions.toml`.
 
-android.useAndroidX=true
-android.nonTransitiveRClass=true
+3. Ensure `gradle.properties` includes:
 
-Select an Android emulator or physical device (API 26+) and click Run (app).
+   ```properties
+   android.useAndroidX=true
+   android.nonTransitiveRClass=true
+   ```
 
-Phased Build Summary
+4. Select an Android emulator or physical device (API 26+) and click **Run** (`app`).
+
+---
+
+## Phased Build Summary
+
 SiteCheck was engineered incrementally across six self-contained vertical slices:
 
-Phase 1 — Project Foundation & Navigation: Configured Gradle Kotlin DSL version catalog (targetSdk = 36), Edge-to-Edge Material 3 industrial theme, Navigation Compose routes, and the Dashboard scaffold.
-
-Phase 2 — Room Database & CRUD Inspections: Implemented Inspection and ChecklistItem entities, InspectionDao, InspectionRepository, and reactive inspection creation, listing, and deletion.
-
-Phase 3 — Interactive Audit Checklist & Touch Signature: Added PASS/FAIL/N/A filter chips, persistent defect notes, and a Jetpack Compose Canvas signature pad exporting PNG files.
-
-Phase 4 — CameraX Photo Evidence: Integrated ProcessCameraProvider and ImageCapture with runtime permission handling, EXIF rotation correction, and compressed local JPEG attachments.
-
-Phase 5 — Offline PDF Report Generator: Built an off-thread PdfDocument report generator with automatic page breaks, image downsampling, and FileProvider sharing.
-
-Phase 6 — WorkManager Background Sync Simulation: Implemented InspectionSyncWorker constrained to NetworkType.CONNECTED with exponential backoff to upload PENDING audits and flip status to SYNCED in real time.
+1. **Phase 1 — Project Foundation & Navigation:** Configured Gradle Kotlin DSL version catalog (`targetSdk = 36`), Edge-to-Edge Material 3 industrial theme, Navigation Compose routes, and the Dashboard scaffold.
+2. **Phase 2 — Room Database & CRUD Inspections:** Implemented `Inspection` and `ChecklistItem` entities, `InspectionDao`, `InspectionRepository`, and reactive inspection creation, listing, and deletion.
+3. **Phase 3 — Interactive Audit Checklist & Touch Signature:** Added PASS/FAIL/N/A filter chips, persistent defect notes, and a Jetpack Compose `Canvas` signature pad exporting PNG files.
+4. **Phase 4 — CameraX Photo Evidence:** Integrated `ProcessCameraProvider` and `ImageCapture` with runtime permission handling, EXIF rotation correction, and compressed local JPEG attachments.
+5. **Phase 5 — Offline PDF Report Generator:** Built an off-thread `PdfDocument` report generator with automatic page breaks, image downsampling, and `FileProvider` sharing.
+6. **Phase 6 — WorkManager Background Sync Simulation:** Implemented `InspectionSyncWorker` constrained to `NetworkType.CONNECTED` with exponential backoff to upload `PENDING` audits and flip status to `SYNCED` in real time.
