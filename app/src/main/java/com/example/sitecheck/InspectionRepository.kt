@@ -51,6 +51,10 @@ class InspectionRepository(
         inspectionDao.updateChecklistItem(item.copy(notes = notes))
     }
 
+    suspend fun updateChecklistItemPhoto(itemId: Long, photoFilePath: String?) {
+        inspectionDao.updateChecklistItemPhoto(itemId, photoFilePath)
+    }
+
     suspend fun updateSignatureFilePath(inspectionId: Long, signatureFilePath: String?) {
         inspectionDao.updateSignaturePath(inspectionId, signatureFilePath)
     }

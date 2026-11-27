@@ -1,5 +1,6 @@
 package com.sitecheck.app.ui.detail
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,11 +12,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -25,6 +32,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -38,32 +46,61 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.sitecheck.app.data.local.ChecklistItem
 import com.sitecheck.app.data.local.ChecklistItemStatus
 import com.sitecheck.app.data.local.InspectionWithItems
 import com.sitecheck.app.ui.theme.AuditFailRed
 import com.sitecheck.app.ui.theme.AuditPassGreen
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InspectionDetailScreen(
     detail: InspectionWithItems?,
+    pdfExportState: PdfExportUiState,
     onNavigateBack: () -> Unit,
     onItemStatusChange: (ChecklistItem, ChecklistItemStatus) -> Unit,
     onItemNotesChange: (ChecklistItem, String) -> Unit,
+    onCapturePhotoClick: (ChecklistItem) -> Unit,
+    onRemovePhotoClick: (ChecklistItem) -> Unit,
     onSignatureSaved: (String) -> Unit,
-    onClearSignature: () -> Unit
+    onClearSignature: () -> Unit,
+    onExportPdfClick: () -> Unit,
+    onConsumeExportedPdf: () -> Unit
 ) {
+    val context = LocalContext.current
+
+    LaunchedEffect(pdfExportState.exportedUri) {
+        val uri = pdfExportState.exportedUri ?: return@LaunchedEffect
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(shareIntent, "Share Inspection Report PDF").apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(chooser)
+        onConsumeExportedPdf()
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Text(
                         text = detail?.inspection?.siteName ?: "Audit Checklist",
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {
@@ -72,6 +109,27 @@ fun InspectionDetailScreen(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Navigate back"
                         )
+                    }
+                },
+                actions = {
+                    if (detail != null) {
+                        IconButton(
+                            onClick = onExportPdfClick,
+                            enabled = !pdfExportState.isGenerating
+                        ) {
+                            if (pdfExportState.isGenerating) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.PictureAsPdf,
+                                    contentDescription = "Export PDF Report",
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
                     }
                 }
             )
@@ -150,6 +208,39 @@ fun InspectionDetailScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+
+                        Button(
+                            onClick = onExportPdfClick,
+                            enabled = !pdfExportState.isGenerating,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PictureAsPdf,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (pdfExportState.isGenerating) {
+                                    "Generating PDF..."
+                                } else {
+                                    "Generate & Share PDF Report"
+                                },
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        if (pdfExportState.errorMessage != null) {
+                            Text(
+                                text = pdfExportState.errorMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
             }
@@ -161,7 +252,9 @@ fun InspectionDetailScreen(
                 ChecklistItemCard(
                     item = item,
                     onStatusSelected = { status -> onItemStatusChange(item, status) },
-                    onNotesChanged = { notes -> onItemNotesChange(item, notes) }
+                    onNotesChanged = { notes -> onItemNotesChange(item, notes) },
+                    onCapturePhoto = { onCapturePhotoClick(item) },
+                    onRemovePhoto = { onRemovePhotoClick(item) }
                 )
             }
 
@@ -214,7 +307,9 @@ private fun StatusCountBadge(
 private fun ChecklistItemCard(
     item: ChecklistItem,
     onStatusSelected: (ChecklistItemStatus) -> Unit,
-    onNotesChanged: (String) -> Unit
+    onNotesChanged: (String) -> Unit,
+    onCapturePhoto: () -> Unit,
+    onRemovePhoto: () -> Unit
 ) {
     var draftNotes by remember(item.id) { mutableStateOf(item.notes) }
 
@@ -287,6 +382,66 @@ private fun ChecklistItemCard(
                 maxLines = 3,
                 modifier = Modifier.fillMaxWidth()
             )
+
+            if (item.photoFilePath != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AsyncImage(
+                        model = File(item.photoFilePath),
+                        contentDescription = "Attached defect photo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Photo evidence attached",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = onCapturePhoto,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text("Retake", style = MaterialTheme.typography.labelSmall)
+                            }
+                            IconButton(
+                                onClick = onRemovePhoto,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Delete,
+                                    contentDescription = "Remove photo",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onCapturePhoto,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CameraAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Attach Defect Photo")
+                }
+            }
         }
     }
 }

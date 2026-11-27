@@ -38,6 +38,9 @@ interface InspectionDao {
     @Update
     suspend fun updateChecklistItem(item: ChecklistItem)
 
+    @Query("UPDATE checklist_items SET photoFilePath = :photoFilePath WHERE id = :itemId")
+    suspend fun updateChecklistItemPhoto(itemId: Long, photoFilePath: String?)
+
     @Delete
     suspend fun deleteInspection(inspection: Inspection)
 

@@ -1,20 +1,33 @@
 package com.sitecheck.app.ui.detail
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sitecheck.app.data.local.ChecklistItem
 import com.sitecheck.app.data.local.ChecklistItemStatus
 import com.sitecheck.app.data.local.InspectionWithItems
+import com.sitecheck.app.data.pdf.InspectionPdfGenerator
 import com.sitecheck.app.data.repository.InspectionRepository
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
+
+data class PdfExportUiState(
+    val isGenerating: Boolean = false,
+    val exportedUri: Uri? = null,
+    val errorMessage: String? = null
+)
 
 class InspectionDetailViewModel(
     private val inspectionId: Long,
-    private val repository: InspectionRepository
+    private val repository: InspectionRepository,
+    private val pdfGenerator: InspectionPdfGenerator
 ) : ViewModel() {
 
     val inspectionDetail: StateFlow<InspectionWithItems?> =
@@ -25,6 +38,9 @@ class InspectionDetailViewModel(
                 initialValue = null
             )
 
+    private val _pdfExportState = MutableStateFlow(PdfExportUiState())
+    val pdfExportState: StateFlow<PdfExportUiState> = _pdfExportState.asStateFlow()
+
     fun setItemStatus(item: ChecklistItem, status: ChecklistItemStatus) {
         viewModelScope.launch {
             repository.updateChecklistItemStatus(item, status)
@@ -34,6 +50,24 @@ class InspectionDetailViewModel(
     fun updateItemNotes(item: ChecklistItem, notes: String) {
         viewModelScope.launch {
             repository.updateChecklistItemNotes(item, notes)
+        }
+    }
+
+    fun attachItemPhoto(itemId: Long, filePath: String) {
+        viewModelScope.launch {
+            repository.updateChecklistItemPhoto(itemId, filePath)
+        }
+    }
+
+    fun removeItemPhoto(item: ChecklistItem) {
+        viewModelScope.launch {
+            item.photoFilePath?.let { path ->
+                val file = File(path)
+                if (file.exists()) {
+                    file.delete()
+                }
+            }
+            repository.updateChecklistItemPhoto(item.id, null)
         }
     }
 
@@ -49,14 +83,41 @@ class InspectionDetailViewModel(
         }
     }
 
+    fun generatePdfReport() {
+        val currentDetail = inspectionDetail.value ?: return
+        if (_pdfExportState.value.isGenerating) return
+
+        viewModelScope.launch {
+            _pdfExportState.update { it.copy(isGenerating = true, errorMessage = null) }
+            try {
+                val uri = pdfGenerator.generateReport(currentDetail)
+                _pdfExportState.update {
+                    it.copy(isGenerating = false, exportedUri = uri)
+                }
+            } catch (ex: Exception) {
+                _pdfExportState.update {
+                    it.copy(
+                        isGenerating = false,
+                        errorMessage = "PDF generation failed: ${ex.message}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun consumeExportedPdfUri() {
+        _pdfExportState.update { it.copy(exportedUri = null) }
+    }
+
     companion object {
         fun provideFactory(
             inspectionId: Long,
-            repository: InspectionRepository
+            repository: InspectionRepository,
+            pdfGenerator: InspectionPdfGenerator
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return InspectionDetailViewModel(inspectionId, repository) as T
+                return InspectionDetailViewModel(inspectionId, repository, pdfGenerator) as T
             }
         }
     }
