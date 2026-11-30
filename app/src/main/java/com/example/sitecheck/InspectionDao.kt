@@ -42,6 +42,12 @@ interface InspectionDao {
     @Query("UPDATE inspections SET signatureFilePath = :signatureFilePath WHERE id = :inspectionId")
     suspend fun updateSignaturePath(inspectionId: Long, signatureFilePath: String?)
 
+    @Query("UPDATE inspections SET managerSignatureFilePath = :managerSignatureFilePath WHERE id = :inspectionId")
+    suspend fun updateManagerSignaturePath(inspectionId: Long, managerSignatureFilePath: String?)
+
+    @Query("UPDATE inspections SET managerRemarks = :managerRemarks WHERE id = :inspectionId")
+    suspend fun updateManagerRemarks(inspectionId: Long, managerRemarks: String)
+
     @Update
     suspend fun updateChecklistItem(item: ChecklistItem)
 

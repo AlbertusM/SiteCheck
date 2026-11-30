@@ -84,6 +84,14 @@ class InspectionViewModel(
         _formState.update { it.copy(inspectorName = value, errorMessage = null) }
     }
 
+    fun onSiteManagerNameChange(value: String) {
+        _formState.update { it.copy(siteManagerName = value, errorMessage = null) }
+    }
+
+    fun onSiteManagerContactChange(value: String) {
+        _formState.update { it.copy(siteManagerContact = value, errorMessage = null) }
+    }
+
     fun saveInspection(onCreated: (Long) -> Unit = {}) {
         val current = _formState.value
         if (current.siteName.isBlank()) {
@@ -98,13 +106,19 @@ class InspectionViewModel(
             _formState.update { it.copy(errorMessage = "Inspector name is required.") }
             return
         }
+        if (current.siteManagerName.isBlank()) {
+            _formState.update { it.copy(errorMessage = "Site manager / supervisor name is required.") }
+            return
+        }
 
         viewModelScope.launch {
             _formState.update { it.copy(isSaving = true, errorMessage = null) }
             val createdId = repository.createInspection(
                 siteName = current.siteName,
                 siteAddress = current.siteAddress,
-                inspectorName = current.inspectorName
+                inspectorName = current.inspectorName,
+                siteManagerName = current.siteManagerName,
+                siteManagerContact = current.siteManagerContact
             )
             _formState.value = NewInspectionFormState()
             onCreated(createdId)

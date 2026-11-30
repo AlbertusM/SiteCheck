@@ -83,6 +83,24 @@ class InspectionDetailViewModel(
         }
     }
 
+    fun saveManagerSignaturePath(filePath: String) {
+        viewModelScope.launch {
+            repository.updateManagerSignatureFilePath(inspectionId, filePath)
+        }
+    }
+
+    fun clearManagerSignaturePath() {
+        viewModelScope.launch {
+            repository.updateManagerSignatureFilePath(inspectionId, null)
+        }
+    }
+
+    fun updateManagerRemarks(remarks: String) {
+        viewModelScope.launch {
+            repository.updateManagerRemarks(inspectionId, remarks)
+        }
+    }
+
     fun generatePdfReport() {
         val currentDetail = inspectionDetail.value ?: return
         if (_pdfExportState.value.isGenerating) return

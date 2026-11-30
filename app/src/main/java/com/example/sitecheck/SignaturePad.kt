@@ -64,17 +64,20 @@ private data class StrokeLine(
 @Composable
 fun SignaturePadSection(
     inspectionId: Long,
+    title: String,
+    signerSubtitle: String,
+    filePrefix: String,
     savedSignaturePath: String?,
     onSignatureSaved: (String) -> Unit,
     onClearSavedSignature: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val strokes = remember { mutableStateListOf<StrokeLine>() }
-    var currentPoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
-    var canvasSize by remember { mutableStateOf(IntSize(800, 320)) }
-    var redrawTrigger by remember { mutableIntStateOf(0) }
-    var isEditingSignature by remember(savedSignaturePath) {
+    val strokes = remember(filePrefix) { mutableStateListOf<StrokeLine>() }
+    var currentPoints by remember(filePrefix) { mutableStateOf<List<Offset>>(emptyList()) }
+    var canvasSize by remember(filePrefix) { mutableStateOf(IntSize(800, 320)) }
+    var redrawTrigger by remember(filePrefix) { mutableIntStateOf(0) }
+    var isEditingSignature by remember(filePrefix, savedSignaturePath) {
         mutableStateOf(savedSignaturePath == null)
     }
 
@@ -97,11 +100,20 @@ fun SignaturePadSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Inspector Sign-Off",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (signerSubtitle.isNotBlank()) {
+                        Text(
+                            text = signerSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 if (savedSignaturePath != null && !isEditingSignature) {
                     Text(
                         text = "PNG Saved",
@@ -119,11 +131,11 @@ fun SignaturePadSection(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(150.dp)
+                        .height(145.dp)
                 ) {
                     AsyncImage(
                         model = File(savedSignaturePath),
-                        contentDescription = "Saved inspector signature",
+                        contentDescription = "$title image",
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(8.dp)
@@ -161,10 +173,10 @@ fun SignaturePadSection(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(170.dp)
+                        .height(160.dp)
                         .background(Color.White, RoundedCornerShape(8.dp))
                         .onSizeChanged { canvasSize = it }
-                        .pointerInput(Unit) {
+                        .pointerInput(filePrefix) {
                             detectDragGestures(
                                 onDragStart = { offset ->
                                     currentPoints = listOf(offset)
@@ -259,6 +271,7 @@ fun SignaturePadSection(
                             val filePath = saveSignaturePng(
                                 context = context,
                                 inspectionId = inspectionId,
+                                filePrefix = filePrefix,
                                 lines = allLines,
                                 width = canvasSize.width.coerceAtLeast(300),
                                 height = canvasSize.height.coerceAtLeast(150)
@@ -309,6 +322,7 @@ private fun buildComposePath(points: List<Offset>): Path {
 private fun saveSignaturePng(
     context: Context,
     inspectionId: Long,
+    filePrefix: String,
     lines: List<StrokeLine>,
     width: Int,
     height: Int
@@ -316,7 +330,7 @@ private fun saveSignaturePng(
     val dir = File(context.filesDir, "signatures").apply {
         if (!exists()) mkdirs()
     }
-    val outFile = File(dir, "sig_$inspectionId.png")
+    val outFile = File(dir, "sig_${filePrefix}_${inspectionId}_${System.currentTimeMillis()}.png")
 
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(bitmap)

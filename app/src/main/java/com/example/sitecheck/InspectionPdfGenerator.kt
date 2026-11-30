@@ -3,7 +3,6 @@ package com.sitecheck.app.data.pdf
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
@@ -26,7 +25,6 @@ class InspectionPdfGenerator(
     private val pageWidth = 595
     private val pageHeight = 842
     private val margin = 36f
-    private val contentWidth = pageWidth - (margin * 2f)
 
     suspend fun generateReport(detail: InspectionWithItems): Uri = withContext(Dispatchers.IO) {
         val document = PdfDocument()
@@ -87,6 +85,12 @@ class InspectionPdfGenerator(
         val passCount = detail.items.count { it.status == ChecklistItemStatus.PASS }
         val failCount = detail.items.count { it.status == ChecklistItemStatus.FAIL }
         val naCount = detail.items.count { it.status == ChecklistItemStatus.NA }
+        val managerName = detail.inspection.siteManagerName.ifBlank { "Unassigned" }
+        val managerContact = if (detail.inspection.siteManagerContact.isNotBlank()) {
+            " (${detail.inspection.siteManagerContact})"
+        } else {
+            ""
+        }
 
         // Header & Metadata
         canvas.drawText("SITECHECK FIELD INSPECTION REPORT", margin, y, titlePaint)
@@ -106,7 +110,14 @@ class InspectionPdfGenerator(
         )
         y += 15f
         canvas.drawText(
-            "Inspector: ${detail.inspection.inspectorName}  |  Sync Status: ${detail.inspection.syncStatus.name}",
+            "Lead Inspector: ${detail.inspection.inspectorName}  |  Sync Status: ${detail.inspection.syncStatus.name}",
+            margin,
+            y,
+            subtitlePaint
+        )
+        y += 15f
+        canvas.drawText(
+            "Site Manager: $managerName$managerContact",
             margin,
             y,
             subtitlePaint
@@ -189,27 +200,57 @@ class InspectionPdfGenerator(
             y += 14f
         }
 
-        // Inspector Sign-Off
-        ensureSpace(140f)
-        canvas.drawText("INSPECTOR SIGN-OFF", margin, y, sectionHeaderPaint)
-        y += 16f
-        canvas.drawText("Signed by: ${detail.inspection.inspectorName}", margin, y, bodyPaint)
-        y += 14f
+        // Site Manager Remarks
+        if (detail.inspection.managerRemarks.isNotBlank()) {
+            ensureSpace(56f)
+            canvas.drawText("SITE MANAGER REMARKS", margin, y, sectionHeaderPaint)
+            y += 16f
+            val safeRemarks = if (detail.inspection.managerRemarks.length > 100) {
+                detail.inspection.managerRemarks.take(97) + "..."
+            } else {
+                detail.inspection.managerRemarks
+            }
+            canvas.drawText(safeRemarks, margin, y, bodyPaint)
+            y += 22f
+        }
 
-        val sigBitmap = detail.inspection.signatureFilePath?.let { loadScaledBitmap(it, maxSide = 400) }
-        if (sigBitmap != null) {
+        // Dual Sign-Off Block (Side-by-Side)
+        ensureSpace(150f)
+        canvas.drawText("DUAL SIGN-OFF", margin, y, sectionHeaderPaint)
+        y += 18f
+
+        val col2X = margin + 270f
+        canvas.drawText("Lead Inspector: ${detail.inspection.inspectorName}", margin, y, bodyBoldPaint)
+        canvas.drawText("Site Manager: $managerName", col2X, y, bodyBoldPaint)
+        y += 12f
+
+        val inspectorSigBitmap = detail.inspection.signatureFilePath?.let { loadScaledBitmap(it, maxSide = 400) }
+        val managerSigBitmap = detail.inspection.managerSignatureFilePath?.let { loadScaledBitmap(it, maxSide = 400) }
+
+        if (inspectorSigBitmap != null) {
             val sigRect = Rect(
                 margin.toInt(),
                 y.toInt(),
-                (margin + 220f).toInt(),
-                (y + 85f).toInt()
+                (margin + 210f).toInt(),
+                (y + 80f).toInt()
             )
-            canvas.drawBitmap(sigBitmap, null, sigRect, null)
-            sigBitmap.recycle()
-            y += 95f
+            canvas.drawBitmap(inspectorSigBitmap, null, sigRect, null)
+            inspectorSigBitmap.recycle()
         } else {
-            canvas.drawText("Signature on file: None captured", margin, y, bodyPaint)
-            y += 24f
+            canvas.drawText("No inspector signature", margin, y + 24f, bodyPaint)
+        }
+
+        if (managerSigBitmap != null) {
+            val sigRect = Rect(
+                col2X.toInt(),
+                y.toInt(),
+                (col2X + 210f).toInt(),
+                (y + 80f).toInt()
+            )
+            canvas.drawBitmap(managerSigBitmap, null, sigRect, null)
+            managerSigBitmap.recycle()
+        } else {
+            canvas.drawText("No manager signature", col2X, y + 24f, bodyPaint)
         }
 
         document.finishPage(page)

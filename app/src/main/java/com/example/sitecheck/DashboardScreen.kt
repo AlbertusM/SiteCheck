@@ -316,6 +316,7 @@ private fun InspectionListCard(
     val formattedDate = remember(inspection.createdAtEpochMs) {
         formatter.format(Date(inspection.createdAtEpochMs))
     }
+    val managerLabel = inspection.siteManagerName.ifBlank { "Unassigned" }
 
     Card(
         colors = CardDefaults.cardColors(
@@ -381,13 +382,21 @@ private fun InspectionListCard(
                 overflow = TextOverflow.Ellipsis
             )
 
+            Text(
+                text = "Inspector: ${inspection.inspectorName}  ·  Manager: $managerLabel",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Inspector: ${inspection.inspectorName} · ${record.items.size} items · $formattedDate",
+                    text = "${record.items.size} items · $formattedDate",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

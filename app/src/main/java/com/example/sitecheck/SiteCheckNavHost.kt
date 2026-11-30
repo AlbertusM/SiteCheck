@@ -69,6 +69,8 @@ fun SiteCheckNavHost(
                 onSiteNameChange = inspectionViewModel::onSiteNameChange,
                 onSiteAddressChange = inspectionViewModel::onSiteAddressChange,
                 onInspectorNameChange = inspectionViewModel::onInspectorNameChange,
+                onSiteManagerNameChange = inspectionViewModel::onSiteManagerNameChange,
+                onSiteManagerContactChange = inspectionViewModel::onSiteManagerContactChange,
                 onSaveClick = {
                     inspectionViewModel.saveInspection {
                         navController.popBackStack()
@@ -133,6 +135,9 @@ fun SiteCheckNavHost(
                 onRemovePhotoClick = detailViewModel::removeItemPhoto,
                 onSignatureSaved = detailViewModel::saveSignaturePath,
                 onClearSignature = detailViewModel::clearSignaturePath,
+                onManagerSignatureSaved = detailViewModel::saveManagerSignaturePath,
+                onClearManagerSignature = detailViewModel::clearManagerSignaturePath,
+                onManagerRemarksChange = detailViewModel::updateManagerRemarks,
                 onExportPdfClick = detailViewModel::generatePdfReport,
                 onConsumeExportedPdf = detailViewModel::consumeExportedPdfUri
             )

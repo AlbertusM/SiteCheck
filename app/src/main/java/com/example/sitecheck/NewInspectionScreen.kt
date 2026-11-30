@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Save
@@ -35,6 +37,8 @@ fun NewInspectionScreen(
     onSiteNameChange: (String) -> Unit,
     onSiteAddressChange: (String) -> Unit,
     onInspectorNameChange: (String) -> Unit,
+    onSiteManagerNameChange: (String) -> Unit,
+    onSiteManagerContactChange: (String) -> Unit,
     onSaveClick: () -> Unit,
     onNavigateBack: () -> Unit
 ) {
@@ -62,11 +66,12 @@ fun NewInspectionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "Site & Inspector Details",
+                text = "Site & Personnel Details",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -95,6 +100,24 @@ fun NewInspectionScreen(
                 onValueChange = onInspectorNameChange,
                 label = { Text("Lead Inspector") },
                 placeholder = { Text("e.g., A. Meiring") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = formState.siteManagerName,
+                onValueChange = onSiteManagerNameChange,
+                label = { Text("Site Manager / Supervisor") },
+                placeholder = { Text("e.g., T. Khumalo") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = formState.siteManagerContact,
+                onValueChange = onSiteManagerContactChange,
+                label = { Text("Manager Phone / Email (Optional)") },
+                placeholder = { Text("e.g., 082 555 0194 / manager@site.co.za") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )

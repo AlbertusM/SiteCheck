@@ -26,9 +26,13 @@ data class Inspection(
     val siteName: String,
     val siteAddress: String,
     val inspectorName: String,
+    val siteManagerName: String = "",
+    val siteManagerContact: String = "",
+    val managerRemarks: String = "",
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     val syncStatus: SyncStatus = SyncStatus.PENDING,
-    val signatureFilePath: String? = null
+    val signatureFilePath: String? = null,
+    val managerSignatureFilePath: String? = null
 )
 
 @Entity(

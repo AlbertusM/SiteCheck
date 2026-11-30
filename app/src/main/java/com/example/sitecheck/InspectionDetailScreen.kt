@@ -73,6 +73,9 @@ fun InspectionDetailScreen(
     onRemovePhotoClick: (ChecklistItem) -> Unit,
     onSignatureSaved: (String) -> Unit,
     onClearSignature: () -> Unit,
+    onManagerSignatureSaved: (String) -> Unit,
+    onClearManagerSignature: () -> Unit,
+    onManagerRemarksChange: (String) -> Unit,
     onExportPdfClick: () -> Unit,
     onConsumeExportedPdf: () -> Unit
 ) {
@@ -150,6 +153,21 @@ fun InspectionDetailScreen(
         val passCount = detail.items.count { it.status == ChecklistItemStatus.PASS }
         val failCount = detail.items.count { it.status == ChecklistItemStatus.FAIL }
         val naCount = detail.items.count { it.status == ChecklistItemStatus.NA }
+        val managerDisplayName = detail.inspection.siteManagerName.ifBlank { "Unassigned" }
+        val managerContactSuffix = if (detail.inspection.siteManagerContact.isNotBlank()) {
+            " (${detail.inspection.siteManagerContact})"
+        } else {
+            ""
+        }
+
+        var draftManagerRemarks by remember(detail.inspection.id) {
+            mutableStateOf(detail.inspection.managerRemarks)
+        }
+        LaunchedEffect(detail.inspection.managerRemarks) {
+            if (detail.inspection.managerRemarks != draftManagerRemarks) {
+                draftManagerRemarks = detail.inspection.managerRemarks
+            }
+        }
 
         LazyColumn(
             modifier = Modifier
@@ -172,7 +190,7 @@ fun InspectionDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text = detail.inspection.siteAddress,
@@ -184,6 +202,14 @@ fun InspectionDetailScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Text(
+                            text = "Site Manager: $managerDisplayName$managerContactSuffix",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Spacer(modifier = Modifier.height(2.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -208,6 +234,8 @@ fun InspectionDetailScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+
+                        Spacer(modifier = Modifier.height(2.dp))
 
                         Button(
                             onClick = onExportPdfClick,
@@ -258,13 +286,64 @@ fun InspectionDetailScreen(
                 )
             }
 
-            item(key = "signature_pad") {
+            item(key = "inspector_signature_pad") {
                 Spacer(modifier = Modifier.height(4.dp))
                 SignaturePadSection(
                     inspectionId = detail.inspection.id,
+                    title = "Lead Inspector Sign-Off",
+                    signerSubtitle = detail.inspection.inspectorName,
+                    filePrefix = "inspector",
                     savedSignaturePath = detail.inspection.signatureFilePath,
                     onSignatureSaved = onSignatureSaved,
                     onClearSavedSignature = onClearSignature
+                )
+            }
+
+            item(key = "manager_acknowledgement") {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Site Manager Acknowledgement",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedTextField(
+                            value = draftManagerRemarks,
+                            onValueChange = { updated ->
+                                draftManagerRemarks = updated
+                                onManagerRemarksChange(updated)
+                            },
+                            label = { Text("Site Manager Remarks / Action Commitment") },
+                            placeholder = { Text("Enter supervisor comments or remediation timeline...") },
+                            minLines = 2,
+                            maxLines = 4,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            item(key = "manager_signature_pad") {
+                SignaturePadSection(
+                    inspectionId = detail.inspection.id,
+                    title = "Site Manager Sign-Off",
+                    signerSubtitle = "$managerDisplayName$managerContactSuffix",
+                    filePrefix = "manager",
+                    savedSignaturePath = detail.inspection.managerSignatureFilePath,
+                    onSignatureSaved = onManagerSignatureSaved,
+                    onClearSavedSignature = onClearManagerSignature
                 )
             }
         }

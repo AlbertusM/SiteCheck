@@ -6,6 +6,8 @@ data class NewInspectionFormState(
     val siteName: String = "",
     val siteAddress: String = "",
     val inspectorName: String = "",
+    val siteManagerName: String = "",
+    val siteManagerContact: String = "",
     val isSaving: Boolean = false,
     val errorMessage: String? = null
 )

@@ -24,12 +24,16 @@ class InspectionRepository(
         siteName: String,
         siteAddress: String,
         inspectorName: String,
+        siteManagerName: String,
+        siteManagerContact: String,
         defaultChecklistTitles: List<String> = DEFAULT_SAFETY_CHECKLIST
     ): Long {
         val inspection = Inspection(
             siteName = siteName.trim(),
             siteAddress = siteAddress.trim(),
             inspectorName = inspectorName.trim(),
+            siteManagerName = siteManagerName.trim(),
+            siteManagerContact = siteManagerContact.trim(),
             createdAtEpochMs = System.currentTimeMillis(),
             syncStatus = SyncStatus.PENDING
         )
@@ -60,6 +64,14 @@ class InspectionRepository(
 
     suspend fun updateSignatureFilePath(inspectionId: Long, signatureFilePath: String?) {
         inspectionDao.updateSignaturePath(inspectionId, signatureFilePath)
+    }
+
+    suspend fun updateManagerSignatureFilePath(inspectionId: Long, managerSignatureFilePath: String?) {
+        inspectionDao.updateManagerSignaturePath(inspectionId, managerSignatureFilePath)
+    }
+
+    suspend fun updateManagerRemarks(inspectionId: Long, remarks: String) {
+        inspectionDao.updateManagerRemarks(inspectionId, remarks)
     }
 
     suspend fun markInspectionSynced(inspectionId: Long) {
