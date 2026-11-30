@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.sitecheck.app.data.local.ChecklistItem
 import com.sitecheck.app.data.local.ChecklistItemStatus
 import com.sitecheck.app.data.local.DefectSeverity
@@ -66,6 +68,7 @@ import com.sitecheck.app.data.local.InspectionWithItems
 import com.sitecheck.app.ui.theme.AuditFailRed
 import com.sitecheck.app.ui.theme.AuditPassGreen
 import com.sitecheck.app.ui.theme.AuditPendingAmber
+import kotlinx.coroutines.delay
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -236,9 +239,17 @@ fun InspectionDetailScreen(
         var draftManagerRemarks by remember(detail.inspection.id) {
             mutableStateOf(detail.inspection.managerRemarks)
         }
+        var isEditingManagerRemarks by remember { mutableStateOf(false) }
+
         LaunchedEffect(detail.inspection.managerRemarks) {
-            if (detail.inspection.managerRemarks != draftManagerRemarks) {
+            if (!isEditingManagerRemarks && detail.inspection.managerRemarks != draftManagerRemarks) {
                 draftManagerRemarks = detail.inspection.managerRemarks
+            }
+        }
+        LaunchedEffect(draftManagerRemarks, isEditingManagerRemarks) {
+            if (isEditingManagerRemarks && draftManagerRemarks != detail.inspection.managerRemarks) {
+                delay(250L)
+                onManagerRemarksChange(draftManagerRemarks)
             }
         }
 
@@ -430,15 +441,19 @@ fun InspectionDetailScreen(
                         )
                         OutlinedTextField(
                             value = draftManagerRemarks,
-                            onValueChange = { updated ->
-                                draftManagerRemarks = updated
-                                onManagerRemarksChange(updated)
-                            },
+                            onValueChange = { updated -> draftManagerRemarks = updated },
                             label = { Text("Site Manager Remarks / Action Commitment") },
                             placeholder = { Text("Enter supervisor comments or remediation timeline...") },
                             minLines = 2,
                             maxLines = 4,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { state ->
+                                    isEditingManagerRemarks = state.isFocused
+                                    if (!state.isFocused && draftManagerRemarks != detail.inspection.managerRemarks) {
+                                        onManagerRemarksChange(draftManagerRemarks)
+                                    }
+                                }
                         )
                     }
                 }
@@ -501,12 +516,31 @@ private fun ChecklistItemCard(
     onRemovePhoto: () -> Unit,
     onDeleteItem: () -> Unit
 ) {
+    val context = LocalContext.current
     var draftNotes by remember(item.id) { mutableStateOf(item.notes) }
+    var isEditingNotes by remember(item.id) { mutableStateOf(false) }
     val needsPhoto = item.isMissingRequiredPhoto()
 
     LaunchedEffect(item.notes) {
-        if (item.notes != draftNotes) {
+        if (!isEditingNotes && item.notes != draftNotes) {
             draftNotes = item.notes
+        }
+    }
+
+    LaunchedEffect(draftNotes, isEditingNotes) {
+        if (isEditingNotes && draftNotes != item.notes) {
+            delay(250L)
+            onNotesChanged(draftNotes)
+        }
+    }
+
+    val photoRequest = remember(item.photoFilePath) {
+        item.photoFilePath?.let { path ->
+            ImageRequest.Builder(context)
+                .data(File(path))
+                .size(160)
+                .crossfade(false)
+                .build()
         }
     }
 
@@ -622,25 +656,29 @@ private fun ChecklistItemCard(
 
             OutlinedTextField(
                 value = draftNotes,
-                onValueChange = { updated ->
-                    draftNotes = updated
-                    onNotesChanged(updated)
-                },
+                onValueChange = { updated -> draftNotes = updated },
                 label = { Text("Observation / Defect Notes") },
                 placeholder = { Text("Add findings or corrective actions...") },
                 minLines = 1,
                 maxLines = 3,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { state ->
+                        isEditingNotes = state.isFocused
+                        if (!state.isFocused && draftNotes != item.notes) {
+                            onNotesChanged(draftNotes)
+                        }
+                    }
             )
 
-            if (item.photoFilePath != null) {
+            if (photoRequest != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     AsyncImage(
-                        model = File(item.photoFilePath),
+                        model = photoRequest,
                         contentDescription = "Attached defect photo",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
