@@ -19,6 +19,12 @@ enum class ChecklistItemStatus {
     NA
 }
 
+enum class DefectSeverity {
+    LOW,
+    MEDIUM,
+    CRITICAL
+}
+
 @Entity(tableName = "inspections")
 data class Inspection(
     @PrimaryKey(autoGenerate = true)
@@ -53,6 +59,7 @@ data class ChecklistItem(
     val inspectionId: Long,
     val title: String,
     val status: ChecklistItemStatus = ChecklistItemStatus.NA,
+    val severity: DefectSeverity = DefectSeverity.MEDIUM,
     val notes: String = "",
     val photoFilePath: String? = null
 )
@@ -78,4 +85,10 @@ class SiteCheckConverters {
 
     @TypeConverter
     fun toChecklistItemStatus(value: String): ChecklistItemStatus = ChecklistItemStatus.valueOf(value)
+
+    @TypeConverter
+    fun fromDefectSeverity(value: DefectSeverity): String = value.name
+
+    @TypeConverter
+    fun toDefectSeverity(value: String): DefectSeverity = DefectSeverity.valueOf(value)
 }

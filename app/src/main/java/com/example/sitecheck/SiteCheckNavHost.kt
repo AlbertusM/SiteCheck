@@ -45,6 +45,8 @@ fun SiteCheckNavHost(
         composable(Screen.Dashboard.route) {
             DashboardScreen(
                 uiState = uiState,
+                onSearchQueryChange = inspectionViewModel::onSearchQueryChange,
+                onFilterSelected = inspectionViewModel::onFilterSelected,
                 onCreateNewInspection = {
                     navController.navigate(Screen.NewInspection.route)
                 },
@@ -126,6 +128,7 @@ fun SiteCheckNavHost(
                 onAddCustomItem = detailViewModel::addCustomItem,
                 onDeleteChecklistItem = detailViewModel::deleteChecklistItem,
                 onItemStatusChange = detailViewModel::setItemStatus,
+                onItemSeverityChange = detailViewModel::setItemSeverity,
                 onItemNotesChange = detailViewModel::updateItemNotes,
                 onCapturePhotoClick = { item ->
                     navController.navigate(

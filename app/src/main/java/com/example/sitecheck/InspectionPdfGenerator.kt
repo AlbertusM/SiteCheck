@@ -10,6 +10,7 @@ import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.sitecheck.app.data.local.ChecklistItemStatus
+import com.sitecheck.app.data.local.DefectSeverity
 import com.sitecheck.app.data.local.InspectionWithItems
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -162,14 +163,20 @@ class InspectionPdfGenerator(
                 isFakeBoldText = true
             }
 
+            val badgeText = if (item.status == ChecklistItemStatus.FAIL) {
+                "[FAIL - ${item.severity.name}]"
+            } else {
+                "[${item.status.name}]"
+            }
+
             val itemTitleText = "${index + 1}. ${item.title}"
-            val safeTitle = if (itemTitleText.length > 72) {
-                itemTitleText.take(69) + "..."
+            val safeTitle = if (itemTitleText.length > 66) {
+                itemTitleText.take(63) + "..."
             } else {
                 itemTitleText
             }
             canvas.drawText(safeTitle, margin, y, bodyBoldPaint)
-            canvas.drawText("[${item.status.name}]", pageWidth - margin - 54f, y, statusPaint)
+            canvas.drawText(badgeText, pageWidth - margin - 115f, y, statusPaint)
             y += 16f
 
             if (item.notes.isNotBlank()) {

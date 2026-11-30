@@ -2,6 +2,7 @@ package com.sitecheck.app.data.repository
 
 import com.sitecheck.app.data.local.ChecklistItem
 import com.sitecheck.app.data.local.ChecklistItemStatus
+import com.sitecheck.app.data.local.DefectSeverity
 import com.sitecheck.app.data.local.Inspection
 import com.sitecheck.app.data.local.InspectionDao
 import com.sitecheck.app.data.local.InspectionWithItems
@@ -45,6 +46,7 @@ class InspectionRepository(
                     inspectionId = inspectionId,
                     title = title,
                     status = ChecklistItemStatus.NA,
+                    severity = DefectSeverity.MEDIUM,
                     notes = ""
                 )
             }
@@ -61,6 +63,7 @@ class InspectionRepository(
                 inspectionId = inspectionId,
                 title = cleanTitle,
                 status = ChecklistItemStatus.NA,
+                severity = DefectSeverity.MEDIUM,
                 notes = ""
             )
         )
@@ -78,6 +81,10 @@ class InspectionRepository(
 
     suspend fun updateChecklistItemStatus(item: ChecklistItem, newStatus: ChecklistItemStatus) {
         inspectionDao.updateChecklistItem(item.copy(status = newStatus))
+    }
+
+    suspend fun updateChecklistItemSeverity(item: ChecklistItem, newSeverity: DefectSeverity) {
+        inspectionDao.updateChecklistItem(item.copy(severity = newSeverity))
     }
 
     suspend fun updateChecklistItemNotes(item: ChecklistItem, notes: String) {

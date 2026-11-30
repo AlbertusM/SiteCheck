@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sitecheck.app.data.local.ChecklistItem
 import com.sitecheck.app.data.local.ChecklistItemStatus
+import com.sitecheck.app.data.local.DefectSeverity
 import com.sitecheck.app.data.local.InspectionWithItems
 import com.sitecheck.app.data.pdf.InspectionPdfGenerator
 import com.sitecheck.app.data.repository.InspectionRepository
@@ -57,6 +58,12 @@ class InspectionDetailViewModel(
     fun setItemStatus(item: ChecklistItem, status: ChecklistItemStatus) {
         viewModelScope.launch {
             repository.updateChecklistItemStatus(item, status)
+        }
+    }
+
+    fun setItemSeverity(item: ChecklistItem, severity: DefectSeverity) {
+        viewModelScope.launch {
+            repository.updateChecklistItemSeverity(item, severity)
         }
     }
 

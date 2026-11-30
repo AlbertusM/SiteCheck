@@ -10,6 +10,7 @@ import com.sitecheck.app.data.local.SyncStatus
 import com.sitecheck.app.data.repository.AuditTemplate
 import com.sitecheck.app.data.repository.InspectionRepository
 import com.sitecheck.app.data.sync.InspectionSyncWorker
+import com.sitecheck.app.ui.dashboard.DashboardFilter
 import com.sitecheck.app.ui.dashboard.DashboardUiState
 import com.sitecheck.app.ui.dashboard.NewInspectionFormState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +33,8 @@ class InspectionViewModel(
 
     private val _formState = MutableStateFlow(NewInspectionFormState())
     private val _syncTracker = MutableStateFlow(SyncTrackerState())
+    private val _searchQuery = MutableStateFlow("")
+    private val _activeFilter = MutableStateFlow(DashboardFilter.ALL)
 
     init {
         viewModelScope.launch {
@@ -57,12 +60,18 @@ class InspectionViewModel(
     val uiState: StateFlow<DashboardUiState> = combine(
         repository.observeInspections(),
         _formState,
-        _syncTracker
-    ) { inspections, form, sync ->
+        _syncTracker,
+        _searchQuery,
+        _activeFilter
+    ) { inspections, form, sync, query, filter ->
         DashboardUiState(
             inspections = inspections,
+            filteredInspections = DashboardUiState.computeFiltered(inspections, query, filter),
+            searchQuery = query,
+            activeFilter = filter,
             totalCount = inspections.size,
             pendingSyncCount = inspections.count { it.inspection.syncStatus == SyncStatus.PENDING },
+            criticalDefectCount = DashboardUiState.countCriticalDefects(inspections),
             isSyncQueuedOrRunning = sync.isActive,
             syncStatusMessage = sync.message,
             formState = form
@@ -72,6 +81,14 @@ class InspectionViewModel(
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = DashboardUiState()
     )
+
+    fun onSearchQueryChange(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun onFilterSelected(filter: DashboardFilter) {
+        _activeFilter.value = filter
+    }
 
     fun onSiteNameChange(value: String) {
         _formState.update { it.copy(siteName = value, errorMessage = null) }

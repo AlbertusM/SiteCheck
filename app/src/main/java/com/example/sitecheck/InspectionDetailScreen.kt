@@ -60,9 +60,11 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.sitecheck.app.data.local.ChecklistItem
 import com.sitecheck.app.data.local.ChecklistItemStatus
+import com.sitecheck.app.data.local.DefectSeverity
 import com.sitecheck.app.data.local.InspectionWithItems
 import com.sitecheck.app.ui.theme.AuditFailRed
 import com.sitecheck.app.ui.theme.AuditPassGreen
+import com.sitecheck.app.ui.theme.AuditPendingAmber
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,6 +76,7 @@ fun InspectionDetailScreen(
     onAddCustomItem: (String) -> Unit,
     onDeleteChecklistItem: (ChecklistItem) -> Unit,
     onItemStatusChange: (ChecklistItem, ChecklistItemStatus) -> Unit,
+    onItemSeverityChange: (ChecklistItem, DefectSeverity) -> Unit,
     onItemNotesChange: (ChecklistItem, String) -> Unit,
     onCapturePhotoClick: (ChecklistItem) -> Unit,
     onRemovePhotoClick: (ChecklistItem) -> Unit,
@@ -343,6 +346,7 @@ fun InspectionDetailScreen(
                 ChecklistItemCard(
                     item = item,
                     onStatusSelected = { status -> onItemStatusChange(item, status) },
+                    onSeveritySelected = { severity -> onItemSeverityChange(item, severity) },
                     onNotesChanged = { notes -> onItemNotesChange(item, notes) },
                     onCapturePhoto = { onCapturePhotoClick(item) },
                     onRemovePhoto = { onRemovePhotoClick(item) },
@@ -468,6 +472,7 @@ private fun StatusCountBadge(
 private fun ChecklistItemCard(
     item: ChecklistItem,
     onStatusSelected: (ChecklistItemStatus) -> Unit,
+    onSeveritySelected: (DefectSeverity) -> Unit,
     onNotesChanged: (String) -> Unit,
     onCapturePhoto: () -> Unit,
     onRemovePhoto: () -> Unit,
@@ -547,6 +552,46 @@ private fun ChecklistItemCard(
                         ),
                         modifier = Modifier.weight(1f)
                     )
+                }
+            }
+
+            if (item.status == ChecklistItemStatus.FAIL) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Defect Severity",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AuditFailRed
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DefectSeverity.entries.forEach { severity ->
+                            val isSelected = item.severity == severity
+                            val sevColor = when (severity) {
+                                DefectSeverity.LOW -> MaterialTheme.colorScheme.primary
+                                DefectSeverity.MEDIUM -> AuditPendingAmber
+                                DefectSeverity.CRITICAL -> AuditFailRed
+                            }
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { onSeveritySelected(severity) },
+                                label = {
+                                    Text(
+                                        text = severity.name,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = sevColor.copy(alpha = 0.18f),
+                                    selectedLabelColor = sevColor
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
 

@@ -19,9 +19,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.Delete
@@ -30,10 +32,13 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,13 +48,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sitecheck.app.data.local.ChecklistItemStatus
 import com.sitecheck.app.data.local.Inspection
 import com.sitecheck.app.data.local.InspectionWithItems
 import com.sitecheck.app.data.local.SyncStatus
+import com.sitecheck.app.ui.theme.AuditFailRed
 import com.sitecheck.app.ui.theme.AuditPassGreen
 import com.sitecheck.app.ui.theme.AuditPendingAmber
 import java.text.SimpleDateFormat
@@ -60,6 +68,8 @@ import java.util.Locale
 @Composable
 fun DashboardScreen(
     uiState: DashboardUiState,
+    onSearchQueryChange: (String) -> Unit,
+    onFilterSelected: (DashboardFilter) -> Unit,
     onCreateNewInspection: () -> Unit,
     onInspectionClick: (Long) -> Unit,
     onTriggerSync: () -> Unit,
@@ -142,24 +152,83 @@ fun DashboardScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 SummaryMetricCard(
                     label = "Total Audits",
                     value = uiState.totalCount.toString(),
+                    valueColor = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
                 SummaryMetricCard(
                     label = "Pending Sync",
                     value = uiState.pendingSyncCount.toString(),
+                    valueColor = AuditPendingAmber,
                     modifier = Modifier.weight(1f)
                 )
+                SummaryMetricCard(
+                    label = "Critical",
+                    value = uiState.criticalDefectCount.toString(),
+                    valueColor = if (uiState.criticalDefectCount > 0) AuditFailRed else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            OutlinedTextField(
+                value = uiState.searchQuery,
+                onValueChange = onSearchQueryChange,
+                placeholder = { Text("Search site, address, inspector, or manager...") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null
+                    )
+                },
+                trailingIcon = {
+                    if (uiState.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchQueryChange("") }) {
+                            Icon(
+                                imageVector = Icons.Filled.Clear,
+                                contentDescription = "Clear search"
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DashboardFilter.entries.forEach { filter ->
+                    val selected = uiState.activeFilter == filter
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onFilterSelected(filter) },
+                        label = {
+                            Text(
+                                text = filter.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             Row(
@@ -202,7 +271,7 @@ fun DashboardScreen(
                 }
             }
 
-            if (uiState.inspections.isEmpty()) {
+            if (uiState.filteredInspections.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -230,13 +299,21 @@ fun DashboardScreen(
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "No Site Inspections Yet",
+                                text = if (uiState.inspections.isEmpty()) {
+                                    "No Site Inspections Yet"
+                                } else {
+                                    "No Matching Inspections"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Tap 'New Inspection' below to start an offline safety or property audit.",
+                                text = if (uiState.inspections.isEmpty()) {
+                                    "Tap 'New Inspection' below to start an offline safety or property audit."
+                                } else {
+                                    "Adjust your search query or filter chip to see more audits."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -253,7 +330,7 @@ fun DashboardScreen(
                     contentPadding = PaddingValues(bottom = 84.dp)
                 ) {
                     items(
-                        items = uiState.inspections,
+                        items = uiState.filteredInspections,
                         key = { it.inspection.id }
                     ) { record ->
                         InspectionListCard(
@@ -273,6 +350,7 @@ fun DashboardScreen(
 private fun SummaryMetricCard(
     label: String,
     value: String,
+    valueColor: Color,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -284,19 +362,21 @@ private fun SummaryMetricCard(
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(16.dp)
+            modifier = Modifier.padding(12.dp)
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = valueColor
             )
         }
     }
@@ -317,6 +397,9 @@ private fun InspectionListCard(
         formatter.format(Date(inspection.createdAtEpochMs))
     }
     val managerLabel = inspection.siteManagerName.ifBlank { "Unassigned" }
+    val failCount = remember(record.items) {
+        record.items.count { it.status == ChecklistItemStatus.FAIL }
+    }
 
     Card(
         colors = CardDefaults.cardColors(
@@ -395,10 +478,12 @@ private fun InspectionListCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val failText = if (failCount > 0) "  ·  $failCount FAIL" else ""
                 Text(
-                    text = "${record.items.size} items · $formattedDate",
+                    text = "${record.items.size} items$failText · $formattedDate",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (failCount > 0) AuditFailRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (failCount > 0) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
