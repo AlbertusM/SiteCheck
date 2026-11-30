@@ -71,6 +71,7 @@ fun SiteCheckNavHost(
                 onInspectorNameChange = inspectionViewModel::onInspectorNameChange,
                 onSiteManagerNameChange = inspectionViewModel::onSiteManagerNameChange,
                 onSiteManagerContactChange = inspectionViewModel::onSiteManagerContactChange,
+                onTemplateSelected = inspectionViewModel::onTemplateSelected,
                 onSaveClick = {
                     inspectionViewModel.saveInspection {
                         navController.popBackStack()
@@ -122,6 +123,8 @@ fun SiteCheckNavHost(
                 detail = detail,
                 pdfExportState = pdfExportState,
                 onNavigateBack = { navController.popBackStack() },
+                onAddCustomItem = detailViewModel::addCustomItem,
+                onDeleteChecklistItem = detailViewModel::deleteChecklistItem,
                 onItemStatusChange = detailViewModel::setItemStatus,
                 onItemNotesChange = detailViewModel::updateItemNotes,
                 onCapturePhotoClick = { item ->

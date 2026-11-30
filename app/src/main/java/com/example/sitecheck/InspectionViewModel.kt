@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import com.sitecheck.app.data.local.Inspection
 import com.sitecheck.app.data.local.SyncStatus
+import com.sitecheck.app.data.repository.AuditTemplate
 import com.sitecheck.app.data.repository.InspectionRepository
 import com.sitecheck.app.data.sync.InspectionSyncWorker
 import com.sitecheck.app.ui.dashboard.DashboardUiState
@@ -92,6 +93,10 @@ class InspectionViewModel(
         _formState.update { it.copy(siteManagerContact = value, errorMessage = null) }
     }
 
+    fun onTemplateSelected(template: AuditTemplate) {
+        _formState.update { it.copy(selectedTemplate = template, errorMessage = null) }
+    }
+
     fun saveInspection(onCreated: (Long) -> Unit = {}) {
         val current = _formState.value
         if (current.siteName.isBlank()) {
@@ -118,7 +123,8 @@ class InspectionViewModel(
                 siteAddress = current.siteAddress,
                 inspectorName = current.inspectorName,
                 siteManagerName = current.siteManagerName,
-                siteManagerContact = current.siteManagerContact
+                siteManagerContact = current.siteManagerContact,
+                template = current.selectedTemplate
             )
             _formState.value = NewInspectionFormState()
             onCreated(createdId)

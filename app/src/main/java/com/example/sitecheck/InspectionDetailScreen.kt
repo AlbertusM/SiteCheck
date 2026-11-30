@@ -18,9 +18,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -37,6 +40,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +71,8 @@ fun InspectionDetailScreen(
     detail: InspectionWithItems?,
     pdfExportState: PdfExportUiState,
     onNavigateBack: () -> Unit,
+    onAddCustomItem: (String) -> Unit,
+    onDeleteChecklistItem: (ChecklistItem) -> Unit,
     onItemStatusChange: (ChecklistItem, ChecklistItemStatus) -> Unit,
     onItemNotesChange: (ChecklistItem, String) -> Unit,
     onCapturePhotoClick: (ChecklistItem) -> Unit,
@@ -80,6 +86,8 @@ fun InspectionDetailScreen(
     onConsumeExportedPdf: () -> Unit
 ) {
     val context = LocalContext.current
+    var showAddItemDialog by remember { mutableStateOf(false) }
+    var newItemTitle by remember { mutableStateOf("") }
 
     LaunchedEffect(pdfExportState.exportedUri) {
         val uri = pdfExportState.exportedUri ?: return@LaunchedEffect
@@ -93,6 +101,55 @@ fun InspectionDetailScreen(
         }
         context.startActivity(chooser)
         onConsumeExportedPdf()
+    }
+
+    if (showAddItemDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showAddItemDialog = false
+                newItemTitle = ""
+            },
+            title = { Text("Add Custom Check Item", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = newItemTitle,
+                    onValueChange = { newItemTitle = it },
+                    label = { Text("Inspection Checkpoint") },
+                    placeholder = { Text("e.g., Perimeter gate lock & lighting intact") },
+                    singleLine = false,
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (newItemTitle.isNotBlank()) {
+                            onAddCustomItem(newItemTitle)
+                            newItemTitle = ""
+                            showAddItemDialog = false
+                        }
+                    },
+                    enabled = newItemTitle.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
+                    )
+                ) {
+                    Text("Add Item")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showAddItemDialog = false
+                        newItemTitle = ""
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -116,6 +173,12 @@ fun InspectionDetailScreen(
                 },
                 actions = {
                     if (detail != null) {
+                        IconButton(onClick = { showAddItemDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = "Add Custom Check Item"
+                            )
+                        }
                         IconButton(
                             onClick = onExportPdfClick,
                             enabled = !pdfExportState.isGenerating
@@ -282,8 +345,27 @@ fun InspectionDetailScreen(
                     onStatusSelected = { status -> onItemStatusChange(item, status) },
                     onNotesChanged = { notes -> onItemNotesChange(item, notes) },
                     onCapturePhoto = { onCapturePhotoClick(item) },
-                    onRemovePhoto = { onRemovePhotoClick(item) }
+                    onRemovePhoto = { onRemovePhotoClick(item) },
+                    onDeleteItem = { onDeleteChecklistItem(item) }
                 )
+            }
+
+            item(key = "add_custom_item_button") {
+                OutlinedButton(
+                    onClick = { showAddItemDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Add Custom Check Item",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
 
             item(key = "inspector_signature_pad") {
@@ -388,7 +470,8 @@ private fun ChecklistItemCard(
     onStatusSelected: (ChecklistItemStatus) -> Unit,
     onNotesChanged: (String) -> Unit,
     onCapturePhoto: () -> Unit,
-    onRemovePhoto: () -> Unit
+    onRemovePhoto: () -> Unit,
+    onDeleteItem: () -> Unit
 ) {
     var draftNotes by remember(item.id) { mutableStateOf(item.notes) }
 
@@ -412,12 +495,30 @@ private fun ChecklistItemCard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onDeleteItem,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Remove checklist item",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

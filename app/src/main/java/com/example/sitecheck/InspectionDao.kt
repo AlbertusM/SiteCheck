@@ -31,6 +31,9 @@ interface InspectionDao {
     suspend fun insertInspection(inspection: Inspection): Long
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertChecklistItem(item: ChecklistItem): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertChecklistItems(items: List<ChecklistItem>)
 
     @Update
@@ -53,6 +56,9 @@ interface InspectionDao {
 
     @Query("UPDATE checklist_items SET photoFilePath = :photoFilePath WHERE id = :itemId")
     suspend fun updateChecklistItemPhoto(itemId: Long, photoFilePath: String?)
+
+    @Query("DELETE FROM checklist_items WHERE id = :itemId")
+    suspend fun deleteChecklistItemById(itemId: Long)
 
     @Delete
     suspend fun deleteInspection(inspection: Inspection)

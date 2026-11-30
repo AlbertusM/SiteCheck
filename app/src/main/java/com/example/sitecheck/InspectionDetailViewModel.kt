@@ -41,6 +41,19 @@ class InspectionDetailViewModel(
     private val _pdfExportState = MutableStateFlow(PdfExportUiState())
     val pdfExportState: StateFlow<PdfExportUiState> = _pdfExportState.asStateFlow()
 
+    fun addCustomItem(title: String) {
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            repository.addCustomChecklistItem(inspectionId, title)
+        }
+    }
+
+    fun deleteChecklistItem(item: ChecklistItem) {
+        viewModelScope.launch {
+            repository.deleteChecklistItem(item)
+        }
+    }
+
     fun setItemStatus(item: ChecklistItem, status: ChecklistItemStatus) {
         viewModelScope.launch {
             repository.updateChecklistItemStatus(item, status)

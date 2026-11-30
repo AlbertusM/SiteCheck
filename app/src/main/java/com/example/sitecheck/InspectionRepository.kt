@@ -7,6 +7,7 @@ import com.sitecheck.app.data.local.InspectionDao
 import com.sitecheck.app.data.local.InspectionWithItems
 import com.sitecheck.app.data.local.SyncStatus
 import kotlinx.coroutines.flow.Flow
+import java.io.File
 
 class InspectionRepository(
     private val inspectionDao: InspectionDao
@@ -26,7 +27,7 @@ class InspectionRepository(
         inspectorName: String,
         siteManagerName: String,
         siteManagerContact: String,
-        defaultChecklistTitles: List<String> = DEFAULT_SAFETY_CHECKLIST
+        template: AuditTemplate = AuditTemplate.GENERAL_SAFETY
     ): Long {
         val inspection = Inspection(
             siteName = siteName.trim(),
@@ -38,16 +39,41 @@ class InspectionRepository(
             syncStatus = SyncStatus.PENDING
         )
         val inspectionId = inspectionDao.insertInspection(inspection)
-        val items = defaultChecklistTitles.map { title ->
+        if (template.defaultItems.isNotEmpty()) {
+            val items = template.defaultItems.map { title ->
+                ChecklistItem(
+                    inspectionId = inspectionId,
+                    title = title,
+                    status = ChecklistItemStatus.NA,
+                    notes = ""
+                )
+            }
+            inspectionDao.insertChecklistItems(items)
+        }
+        return inspectionId
+    }
+
+    suspend fun addCustomChecklistItem(inspectionId: Long, title: String): Long {
+        val cleanTitle = title.trim()
+        require(cleanTitle.isNotEmpty()) { "Checklist item title cannot be blank." }
+        return inspectionDao.insertChecklistItem(
             ChecklistItem(
                 inspectionId = inspectionId,
-                title = title,
+                title = cleanTitle,
                 status = ChecklistItemStatus.NA,
                 notes = ""
             )
+        )
+    }
+
+    suspend fun deleteChecklistItem(item: ChecklistItem) {
+        item.photoFilePath?.let { path ->
+            val file = File(path)
+            if (file.exists()) {
+                file.delete()
+            }
         }
-        inspectionDao.insertChecklistItems(items)
-        return inspectionId
+        inspectionDao.deleteChecklistItemById(item.id)
     }
 
     suspend fun updateChecklistItemStatus(item: ChecklistItem, newStatus: ChecklistItemStatus) {
@@ -88,15 +114,5 @@ class InspectionRepository(
 
     suspend fun deleteInspection(inspectionId: Long) {
         inspectionDao.deleteInspectionById(inspectionId)
-    }
-
-    companion object {
-        val DEFAULT_SAFETY_CHECKLIST = listOf(
-            "Emergency exits unobstructed & clearly signed",
-            "Fire extinguishers inspected, tagged & accessible",
-            "Electrical panels & circuit breakers labeled and enclosed",
-            "Walkways, stairs & handrails free of slip/trip hazards",
-            "First-aid kit stocked & site safety signage visible"
-        )
     }
 }
