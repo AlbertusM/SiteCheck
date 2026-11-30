@@ -1,6 +1,7 @@
 package com.sitecheck.app.ui.detail
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -184,7 +185,7 @@ fun InspectionDetailScreen(
                         }
                         IconButton(
                             onClick = onExportPdfClick,
-                            enabled = !pdfExportState.isGenerating
+                            enabled = !pdfExportState.isGenerating && detail.hasRequiredPhotosForSubmission()
                         ) {
                             if (pdfExportState.isGenerating) {
                                 CircularProgressIndicator(
@@ -195,7 +196,11 @@ fun InspectionDetailScreen(
                                 Icon(
                                     imageVector = Icons.Filled.PictureAsPdf,
                                     contentDescription = "Export PDF Report",
-                                    tint = MaterialTheme.colorScheme.secondary
+                                    tint = if (detail.hasRequiredPhotosForSubmission()) {
+                                        MaterialTheme.colorScheme.secondary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
                                 )
                             }
                         }
@@ -219,6 +224,8 @@ fun InspectionDetailScreen(
         val passCount = detail.items.count { it.status == ChecklistItemStatus.PASS }
         val failCount = detail.items.count { it.status == ChecklistItemStatus.FAIL }
         val naCount = detail.items.count { it.status == ChecklistItemStatus.NA }
+        val missingPhotoCount = detail.itemsMissingRequiredPhoto().size
+        val canSubmitReport = missingPhotoCount == 0
         val managerDisplayName = detail.inspection.siteManagerName.ifBlank { "Unassigned" }
         val managerContactSuffix = if (detail.inspection.siteManagerContact.isNotBlank()) {
             " (${detail.inspection.siteManagerContact})"
@@ -301,11 +308,27 @@ fun InspectionDetailScreen(
                             )
                         }
 
+                        if (!canSubmitReport) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Upload a photo on all PASS or FAIL items ($missingPhotoCount missing) to export/submit.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+
                         Spacer(modifier = Modifier.height(2.dp))
 
                         Button(
                             onClick = onExportPdfClick,
-                            enabled = !pdfExportState.isGenerating,
+                            enabled = !pdfExportState.isGenerating && canSubmitReport,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.secondary,
                                 contentColor = MaterialTheme.colorScheme.onSecondary
@@ -319,10 +342,10 @@ fun InspectionDetailScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (pdfExportState.isGenerating) {
-                                    "Generating PDF..."
-                                } else {
-                                    "Generate & Share PDF Report"
+                                text = when {
+                                    pdfExportState.isGenerating -> "Generating PDF..."
+                                    !canSubmitReport -> "Attach Photos to Export ($missingPhotoCount left)"
+                                    else -> "Generate & Share PDF Report"
                                 },
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -479,6 +502,7 @@ private fun ChecklistItemCard(
     onDeleteItem: () -> Unit
 ) {
     var draftNotes by remember(item.id) { mutableStateOf(item.notes) }
+    val needsPhoto = item.isMissingRequiredPhoto()
 
     LaunchedEffect(item.notes) {
         if (item.notes != draftNotes) {
@@ -490,6 +514,7 @@ private fun ChecklistItemCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
+        border = if (needsPhoto) BorderStroke(1.dp, MaterialTheme.colorScheme.error) else null,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth()
@@ -656,6 +681,12 @@ private fun ChecklistItemCard(
             } else {
                 OutlinedButton(
                     onClick = onCapturePhoto,
+                    border = if (needsPhoto) BorderStroke(1.dp, MaterialTheme.colorScheme.error) else null,
+                    colors = if (needsPhoto) {
+                        ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    } else {
+                        ButtonDefaults.outlinedButtonColors()
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(
@@ -664,7 +695,13 @@ private fun ChecklistItemCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Attach Defect Photo")
+                    Text(
+                        text = if (needsPhoto) {
+                            "Required Photo (${item.status.name})"
+                        } else {
+                            "Attach Defect Photo"
+                        }
+                    )
                 }
             }
         }

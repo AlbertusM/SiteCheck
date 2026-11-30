@@ -62,7 +62,13 @@ data class ChecklistItem(
     val severity: DefectSeverity = DefectSeverity.MEDIUM,
     val notes: String = "",
     val photoFilePath: String? = null
-)
+) {
+    fun requiresPhotoEvidence(): Boolean =
+        status == ChecklistItemStatus.PASS || status == ChecklistItemStatus.FAIL
+
+    fun isMissingRequiredPhoto(): Boolean =
+        requiresPhotoEvidence() && photoFilePath.isNullOrBlank()
+}
 
 data class InspectionWithItems(
     @Embedded val inspection: Inspection,
@@ -71,7 +77,13 @@ data class InspectionWithItems(
         entityColumn = "inspectionId"
     )
     val items: List<ChecklistItem>
-)
+) {
+    fun itemsMissingRequiredPhoto(): List<ChecklistItem> =
+        items.filter { it.isMissingRequiredPhoto() }
+
+    fun hasRequiredPhotosForSubmission(): Boolean =
+        itemsMissingRequiredPhoto().isEmpty()
+}
 
 class SiteCheckConverters {
     @TypeConverter

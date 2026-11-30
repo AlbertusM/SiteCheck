@@ -32,7 +32,19 @@ class InspectionSyncWorker(
             }
 
             var syncedCount = 0
+            var skippedCount = 0
             for (record in pendingRecords) {
+                val missingPhotos = record.itemsMissingRequiredPhoto()
+                if (missingPhotos.isNotEmpty()) {
+                    skippedCount++
+                    Log.w(
+                        TAG,
+                        "Skipping inspection #${record.inspection.id} (${record.inspection.siteName}): " +
+                                "${missingPhotos.size} PASS/FAIL item(s) missing required photo."
+                    )
+                    continue
+                }
+
                 val photoBytes = record.items.sumOf { item ->
                     item.photoFilePath?.let { path ->
                         val f = File(path)
@@ -50,14 +62,13 @@ class InspectionSyncWorker(
                             "items=${record.items.size}, mediaBytes=${photoBytes + sigBytes}"
                 )
 
-                // Simulated REST API round-trip per inspection
                 delay(900L)
 
                 repository.markInspectionSynced(record.inspection.id)
                 syncedCount++
             }
 
-            Log.d(TAG, "Sync complete: $syncedCount inspection(s) marked SYNCED.")
+            Log.d(TAG, "Sync finished: $syncedCount synced, $skippedCount blocked (missing photos).")
             Result.success()
         } catch (ex: Exception) {
             Log.e(TAG, "Sync failed on attempt $runAttemptCount; scheduling retry.", ex)

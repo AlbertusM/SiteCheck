@@ -75,6 +75,7 @@ class InspectionDetailViewModel(
 
     fun attachItemPhoto(itemId: Long, filePath: String) {
         viewModelScope.launch {
+            _pdfExportState.update { it.copy(errorMessage = null) }
             repository.updateChecklistItemPhoto(itemId, filePath)
         }
     }
@@ -124,6 +125,16 @@ class InspectionDetailViewModel(
     fun generatePdfReport() {
         val currentDetail = inspectionDetail.value ?: return
         if (_pdfExportState.value.isGenerating) return
+
+        val missingPhotoCount = currentDetail.itemsMissingRequiredPhoto().size
+        if (missingPhotoCount > 0) {
+            _pdfExportState.update {
+                it.copy(
+                    errorMessage = "Photo required on every PASS or FAIL item ($missingPhotoCount missing) before exporting."
+                )
+            }
+            return
+        }
 
         viewModelScope.launch {
             _pdfExportState.update { it.copy(isGenerating = true, errorMessage = null) }
