@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -30,12 +31,17 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
@@ -43,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.sitecheck.app.data.local.CustomTemplateWithItems
 import com.sitecheck.app.data.repository.AuditTemplate
 import com.sitecheck.app.ui.dashboard.NewInspectionFormState
 
@@ -50,16 +57,33 @@ import com.sitecheck.app.ui.dashboard.NewInspectionFormState
 @Composable
 fun NewInspectionScreen(
     formState: NewInspectionFormState,
+    customTemplates: List<CustomTemplateWithItems> = emptyList(),
+    selectedCustomTemplateId: Long? = null,
     onSiteNameChange: (String) -> Unit,
     onSiteAddressChange: (String) -> Unit,
     onInspectorNameChange: (String) -> Unit,
     onSiteManagerNameChange: (String) -> Unit,
     onSiteManagerContactChange: (String) -> Unit,
     onTemplateSelected: (AuditTemplate) -> Unit,
+    onCustomTemplateSelected: (Long) -> Unit = {},
+    onCreateCustomTemplate: (name: String, description: String, items: List<String>) -> Unit = { _, _, _ -> },
     onSaveClick: () -> Unit,
     onNavigateBack: () -> Unit
 ) {
     val focusManager = LocalFocusManager.current
+    var showBuilderDialog by remember { mutableStateOf(false) }
+
+    if (showBuilderDialog) {
+        TemplateBuilderDialog(
+            onDismiss = { showBuilderDialog = false },
+            onSaveTemplate = { name, description, items ->
+                onCreateCustomTemplate(name, description, items)
+                showBuilderDialog = false
+            }
+        )
+    }
+
+    val activeCustomTemplate = customTemplates.firstOrNull { it.template.id == selectedCustomTemplateId }
 
     Scaffold(
         topBar = {
@@ -103,7 +127,7 @@ fun NewInspectionScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 AuditTemplate.entries.forEach { template ->
-                    val isSelected = formState.selectedTemplate == template
+                    val isSelected = activeCustomTemplate == null && formState.selectedTemplate == template
                     FilterChip(
                         selected = isSelected,
                         onClick = { onTemplateSelected(template) },
@@ -119,6 +143,37 @@ fun NewInspectionScreen(
                         )
                     )
                 }
+
+                customTemplates.forEach { bundle ->
+                    val isSelected = bundle.template.id == selectedCustomTemplateId
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onCustomTemplateSelected(bundle.template.id) },
+                        label = {
+                            Text(
+                                text = bundle.template.name,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    )
+                }
+            }
+
+            OutlinedButton(
+                onClick = { showBuilderDialog = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.size(6.dp))
+                Text("Create Custom Template", fontWeight = FontWeight.SemiBold)
             }
 
             Surface(
@@ -137,16 +192,31 @@ fun NewInspectionScreen(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
-                        text = "${formState.selectedTemplate.displayName} (${formState.selectedTemplate.defaultItems.size} items)",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = formState.selectedTemplate.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (activeCustomTemplate != null) {
+                        Text(
+                            text = "${activeCustomTemplate.template.name} (${activeCustomTemplate.items.size} custom items)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = activeCustomTemplate.template.description.ifBlank {
+                                "Saved custom checklist template"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text(
+                            text = "${formState.selectedTemplate.displayName} (${formState.selectedTemplate.defaultItems.size} items)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = formState.selectedTemplate.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 

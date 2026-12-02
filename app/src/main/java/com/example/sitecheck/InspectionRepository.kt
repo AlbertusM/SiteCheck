@@ -3,6 +3,10 @@ package com.sitecheck.app.data.repository
 import android.content.Context
 import com.sitecheck.app.data.local.ChecklistItem
 import com.sitecheck.app.data.local.ChecklistItemStatus
+import com.sitecheck.app.data.local.CustomTemplate
+import com.sitecheck.app.data.local.CustomTemplateDao
+import com.sitecheck.app.data.local.CustomTemplateItem
+import com.sitecheck.app.data.local.CustomTemplateWithItems
 import com.sitecheck.app.data.local.DefectSeverity
 import com.sitecheck.app.data.local.Inspection
 import com.sitecheck.app.data.local.InspectionDao
@@ -14,6 +18,7 @@ import java.io.File
 
 class InspectionRepository(
     private val inspectionDao: InspectionDao,
+    private val customTemplateDao: CustomTemplateDao,
     private val appContext: Context? = null
 ) {
     fun observeInspections(): Flow<List<InspectionWithItems>> =
@@ -21,6 +26,40 @@ class InspectionRepository(
 
     fun observeInspectionDetail(inspectionId: Long): Flow<InspectionWithItems?> =
         inspectionDao.observeInspectionWithItems(inspectionId)
+
+    fun observeCustomTemplates(): Flow<List<CustomTemplateWithItems>> =
+        customTemplateDao.observeTemplatesWithItems()
+
+    suspend fun createCustomTemplate(
+        name: String,
+        description: String,
+        itemTitles: List<String>
+    ): Long {
+        val cleanName = name.trim()
+        val cleanItems = itemTitles.map { it.trim() }.filter { it.isNotEmpty() }
+        require(cleanName.isNotEmpty()) { "Template name cannot be blank." }
+        require(cleanItems.isNotEmpty()) { "At least one checklist item is required." }
+
+        val templateId = customTemplateDao.insertTemplate(
+            CustomTemplate(
+                name = cleanName,
+                description = description.trim()
+            )
+        )
+        customTemplateDao.insertTemplateItems(
+            cleanItems.map { title ->
+                CustomTemplateItem(
+                    templateId = templateId,
+                    title = title
+                )
+            }
+        )
+        return templateId
+    }
+
+    suspend fun deleteCustomTemplate(templateId: Long) {
+        customTemplateDao.deleteTemplateById(templateId)
+    }
 
     suspend fun getPendingInspectionsForSync(): List<InspectionWithItems> =
         inspectionDao.getPendingInspectionsWithItems()
@@ -52,6 +91,46 @@ class InspectionRepository(
                 ChecklistItem(
                     inspectionId = inspectionId,
                     title = title,
+                    status = ChecklistItemStatus.NA,
+                    severity = DefectSeverity.MEDIUM,
+                    remediationWindow = RemediationWindow.NONE,
+                    assigneeName = "",
+                    notes = ""
+                )
+            }
+            inspectionDao.insertChecklistItems(items)
+        }
+        return inspectionId
+    }
+
+    suspend fun createInspectionFromCustomTemplate(
+        siteName: String,
+        siteAddress: String,
+        inspectorName: String,
+        siteManagerName: String,
+        siteManagerContact: String,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        customTemplateId: Long
+    ): Long {
+        val templateBundle = customTemplateDao.getTemplateWithItems(customTemplateId)
+        val inspection = Inspection(
+            siteName = siteName.trim(),
+            siteAddress = siteAddress.trim(),
+            inspectorName = inspectorName.trim(),
+            siteManagerName = siteManagerName.trim(),
+            siteManagerContact = siteManagerContact.trim(),
+            latitude = latitude,
+            longitude = longitude,
+            createdAtEpochMs = System.currentTimeMillis(),
+            syncStatus = SyncStatus.PENDING
+        )
+        val inspectionId = inspectionDao.insertInspection(inspection)
+        if (templateBundle != null && templateBundle.items.isNotEmpty()) {
+            val items = templateBundle.items.map { tmplItem ->
+                ChecklistItem(
+                    inspectionId = inspectionId,
+                    title = tmplItem.title,
                     status = ChecklistItemStatus.NA,
                     severity = DefectSeverity.MEDIUM,
                     remediationWindow = RemediationWindow.NONE,
@@ -162,6 +241,14 @@ class InspectionRepository(
         inspectionDao.updateChecklistItemPhoto(itemId, photoFilePath)
     }
 
+    suspend fun replaceChecklistItemPhotoWithAnnotated(item: ChecklistItem, newAnnotatedPath: String) {
+        val oldPath = item.photoFilePath
+        inspectionDao.updateChecklistItemPhoto(item.id, newAnnotatedPath)
+        if (!oldPath.isNullOrBlank() && oldPath != newAnnotatedPath) {
+            deleteFileIfExists(oldPath)
+        }
+    }
+
     suspend fun updateSignatureFilePath(inspectionId: Long, signatureFilePath: String?) {
         inspectionDao.updateSignaturePath(inspectionId, signatureFilePath)
     }
@@ -193,7 +280,7 @@ class InspectionRepository(
 
         appContext?.let { ctx ->
             val photosDir = File(ctx.filesDir, "photos")
-            photosDir.listFiles { f -> f.name.startsWith("defect_${inspectionId}_") }
+            photosDir.listFiles { f -> f.name.startsWith("defect_${inspectionId}_") || f.name.startsWith("annotated_") }
                 ?.forEach { it.delete() }
 
             val reportsDir = File(ctx.filesDir, "reports")

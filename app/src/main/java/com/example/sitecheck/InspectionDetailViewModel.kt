@@ -102,6 +102,12 @@ class InspectionDetailViewModel(
         }
     }
 
+    fun applyPhotoAnnotation(item: ChecklistItem, annotatedFilePath: String) {
+        viewModelScope.launch {
+            repository.replaceChecklistItemPhotoWithAnnotated(item, annotatedFilePath)
+        }
+    }
+
     fun removeItemPhoto(item: ChecklistItem) {
         viewModelScope.launch {
             item.photoFilePath?.let { path ->

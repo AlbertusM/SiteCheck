@@ -91,6 +91,7 @@ fun InspectionDetailScreen(
     onItemAssigneeChange: (ChecklistItem, String) -> Unit,
     onItemNotesChange: (ChecklistItem, String) -> Unit,
     onCapturePhotoClick: (ChecklistItem) -> Unit,
+    onPhotoAnnotated: (ChecklistItem, String) -> Unit,
     onRemovePhotoClick: (ChecklistItem) -> Unit,
     onSignatureSaved: (String) -> Unit,
     onClearSignature: () -> Unit,
@@ -105,6 +106,20 @@ fun InspectionDetailScreen(
     val context = LocalContext.current
     var showAddItemDialog by remember { mutableStateOf(false) }
     var newItemTitle by remember { mutableStateOf("") }
+    var itemBeingAnnotated by remember { mutableStateOf<ChecklistItem?>(null) }
+
+    val activeAnnotationItem = itemBeingAnnotated
+    val activeAnnotationPath = activeAnnotationItem?.photoFilePath
+    if (activeAnnotationItem != null && !activeAnnotationPath.isNullOrBlank()) {
+        PhotoMarkupDialog(
+            photoFilePath = activeAnnotationPath,
+            onDismiss = { itemBeingAnnotated = null },
+            onSaved = { newPath ->
+                onPhotoAnnotated(activeAnnotationItem, newPath)
+                itemBeingAnnotated = null
+            }
+        )
+    }
 
     LaunchedEffect(pdfExportState.exportedUri) {
         val uri = pdfExportState.exportedUri ?: return@LaunchedEffect
@@ -430,6 +445,7 @@ fun InspectionDetailScreen(
                     onAssigneeChanged = { assignee -> onItemAssigneeChange(item, assignee) },
                     onNotesChanged = { notes -> onItemNotesChange(item, notes) },
                     onCapturePhoto = { onCapturePhotoClick(item) },
+                    onAnnotatePhoto = { itemBeingAnnotated = item },
                     onRemovePhoto = { onRemovePhotoClick(item) },
                     onDeleteItem = { onDeleteChecklistItem(item) }
                 )
@@ -564,6 +580,7 @@ private fun ChecklistItemCard(
     onAssigneeChanged: (String) -> Unit,
     onNotesChanged: (String) -> Unit,
     onCapturePhoto: () -> Unit,
+    onAnnotatePhoto: () -> Unit,
     onRemovePhoto: () -> Unit,
     onDeleteItem: () -> Unit
 ) {
@@ -821,6 +838,12 @@ private fun ChecklistItemCard(
                             color = MaterialTheme.colorScheme.secondary
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = onAnnotatePhoto,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text("Annotate", style = MaterialTheme.typography.labelSmall)
+                            }
                             OutlinedButton(
                                 onClick = onCapturePhoto,
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)

@@ -5,11 +5,16 @@ import com.sitecheck.app.data.local.SiteCheckDatabase
 import com.sitecheck.app.data.repository.InspectionRepository
 
 class SiteCheckApplication : Application() {
+
     val database: SiteCheckDatabase by lazy {
         SiteCheckDatabase.getInstance(this)
     }
 
     val repository: InspectionRepository by lazy {
-        InspectionRepository(database.inspectionDao())
+        InspectionRepository(
+            inspectionDao = database.inspectionDao(),
+            customTemplateDao = database.customTemplateDao(),
+            appContext = this
+        )
     }
 }

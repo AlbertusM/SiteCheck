@@ -6,7 +6,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -25,6 +28,7 @@ import com.sitecheck.app.ui.detail.InspectionDetailScreen
 import com.sitecheck.app.ui.detail.InspectionDetailViewModel
 import com.sitecheck.app.ui.inspection.InspectionViewModel
 import com.sitecheck.app.ui.inspection.NewInspectionScreen
+import kotlinx.coroutines.launch
 
 private const val CAPTURED_PHOTO_PATH_KEY = "captured_photo_path"
 
@@ -34,6 +38,8 @@ fun SiteCheckNavHost(
 ) {
     val context = LocalContext.current
     val application = context.applicationContext as SiteCheckApplication
+    val coroutineScope = rememberCoroutineScope()
+
     val inspectionViewModel: InspectionViewModel = viewModel(
         factory = InspectionViewModel.provideFactory(
             appContext = application,
@@ -41,6 +47,11 @@ fun SiteCheckNavHost(
         )
     )
     val uiState by inspectionViewModel.uiState.collectAsStateWithLifecycle()
+    val customTemplates by application.repository
+        .observeCustomTemplates()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+
+    var selectedCustomTemplateId by remember { mutableStateOf<Long?>(null) }
 
     NavHost(
         navController = navController,
@@ -52,6 +63,7 @@ fun SiteCheckNavHost(
                 onSearchQueryChange = inspectionViewModel::onSearchQueryChange,
                 onFilterSelected = inspectionViewModel::onFilterSelected,
                 onCreateNewInspection = {
+                    selectedCustomTemplateId = null
                     navController.navigate(Screen.NewInspection.route)
                 },
                 onInspectionClick = { inspectionId ->
@@ -72,18 +84,64 @@ fun SiteCheckNavHost(
         composable(Screen.NewInspection.route) {
             NewInspectionScreen(
                 formState = uiState.formState,
+                customTemplates = customTemplates,
+                selectedCustomTemplateId = selectedCustomTemplateId,
                 onSiteNameChange = inspectionViewModel::onSiteNameChange,
                 onSiteAddressChange = inspectionViewModel::onSiteAddressChange,
                 onInspectorNameChange = inspectionViewModel::onInspectorNameChange,
                 onSiteManagerNameChange = inspectionViewModel::onSiteManagerNameChange,
                 onSiteManagerContactChange = inspectionViewModel::onSiteManagerContactChange,
-                onTemplateSelected = inspectionViewModel::onTemplateSelected,
+                onTemplateSelected = { template ->
+                    selectedCustomTemplateId = null
+                    inspectionViewModel.onTemplateSelected(template)
+                },
+                onCustomTemplateSelected = { templateId ->
+                    selectedCustomTemplateId = templateId
+                },
+                onCreateCustomTemplate = { name, description, items ->
+                    coroutineScope.launch {
+                        val newId = application.repository.createCustomTemplate(
+                            name = name,
+                            description = description,
+                            itemTitles = items
+                        )
+                        selectedCustomTemplateId = newId
+                    }
+                },
                 onSaveClick = {
-                    inspectionViewModel.saveInspection {
-                        navController.popBackStack()
+                    val customId = selectedCustomTemplateId
+                    if (customId != null) {
+                        val form = uiState.formState
+                        if (form.siteName.isNotBlank() &&
+                            form.siteAddress.isNotBlank() &&
+                            form.inspectorName.isNotBlank() &&
+                            form.siteManagerName.isNotBlank()
+                        ) {
+                            coroutineScope.launch {
+                                application.repository.createInspectionFromCustomTemplate(
+                                    siteName = form.siteName,
+                                    siteAddress = form.siteAddress,
+                                    inspectorName = form.inspectorName,
+                                    siteManagerName = form.siteManagerName,
+                                    siteManagerContact = form.siteManagerContact,
+                                    customTemplateId = customId
+                                )
+                                selectedCustomTemplateId = null
+                                navController.popBackStack()
+                            }
+                        } else {
+                            inspectionViewModel.saveInspection {
+                                navController.popBackStack()
+                            }
+                        }
+                    } else {
+                        inspectionViewModel.saveInspection {
+                            navController.popBackStack()
+                        }
                     }
                 },
                 onNavigateBack = {
+                    selectedCustomTemplateId = null
                     navController.popBackStack()
                 }
             )
@@ -157,6 +215,7 @@ fun SiteCheckNavHost(
                         )
                     )
                 },
+                onPhotoAnnotated = detailViewModel::applyPhotoAnnotation,
                 onRemovePhotoClick = detailViewModel::removeItemPhoto,
                 onSignatureSaved = detailViewModel::saveSignaturePath,
                 onClearSignature = detailViewModel::clearSignaturePath,
