@@ -25,6 +25,13 @@ enum class DefectSeverity {
     CRITICAL
 }
 
+enum class RemediationWindow(val label: String, val durationMs: Long?) {
+    NONE("No Due Date", null),
+    HOURS_24("24 Hours", 24L * 60L * 60L * 1000L),
+    DAYS_7("7 Days", 7L * 24L * 60L * 60L * 1000L),
+    DAYS_30("30 Days", 30L * 24L * 60L * 60L * 1000L)
+}
+
 @Entity(tableName = "inspections")
 data class Inspection(
     @PrimaryKey(autoGenerate = true)
@@ -62,6 +69,8 @@ data class ChecklistItem(
     val title: String,
     val status: ChecklistItemStatus = ChecklistItemStatus.NA,
     val severity: DefectSeverity = DefectSeverity.MEDIUM,
+    val remediationWindow: RemediationWindow = RemediationWindow.NONE,
+    val assigneeName: String = "",
     val notes: String = "",
     val photoFilePath: String? = null
 ) {
@@ -70,6 +79,9 @@ data class ChecklistItem(
 
     fun isMissingRequiredPhoto(): Boolean =
         requiresPhotoEvidence() && photoFilePath.isNullOrBlank()
+
+    fun dueDateEpochMs(inspectionCreatedAtEpochMs: Long): Long? =
+        remediationWindow.durationMs?.let { inspectionCreatedAtEpochMs + it }
 }
 
 data class InspectionWithItems(
@@ -105,4 +117,10 @@ class SiteCheckConverters {
 
     @TypeConverter
     fun toDefectSeverity(value: String): DefectSeverity = DefectSeverity.valueOf(value)
+
+    @TypeConverter
+    fun fromRemediationWindow(value: RemediationWindow): String = value.name
+
+    @TypeConverter
+    fun toRemediationWindow(value: String): RemediationWindow = RemediationWindow.valueOf(value)
 }

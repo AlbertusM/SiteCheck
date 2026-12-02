@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Inspection::class, ChecklistItem::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(SiteCheckConverters::class)
@@ -43,6 +43,13 @@ abstract class SiteCheckDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE checklist_items ADD COLUMN remediationWindow TEXT NOT NULL DEFAULT 'NONE'")
+                db.execSQL("ALTER TABLE checklist_items ADD COLUMN assigneeName TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): SiteCheckDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -50,7 +57,12 @@ abstract class SiteCheckDatabase : RoomDatabase() {
                     SiteCheckDatabase::class.java,
                     "sitecheck.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5
+                    )
                     .build()
                 INSTANCE = instance
                 instance

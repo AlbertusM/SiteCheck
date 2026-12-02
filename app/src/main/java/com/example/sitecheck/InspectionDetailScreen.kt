@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -65,11 +67,15 @@ import com.sitecheck.app.data.local.ChecklistItem
 import com.sitecheck.app.data.local.ChecklistItemStatus
 import com.sitecheck.app.data.local.DefectSeverity
 import com.sitecheck.app.data.local.InspectionWithItems
+import com.sitecheck.app.data.local.RemediationWindow
 import com.sitecheck.app.ui.theme.AuditFailRed
 import com.sitecheck.app.ui.theme.AuditPassGreen
 import com.sitecheck.app.ui.theme.AuditPendingAmber
 import kotlinx.coroutines.delay
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,6 +87,8 @@ fun InspectionDetailScreen(
     onDeleteChecklistItem: (ChecklistItem) -> Unit,
     onItemStatusChange: (ChecklistItem, ChecklistItemStatus) -> Unit,
     onItemSeverityChange: (ChecklistItem, DefectSeverity) -> Unit,
+    onItemRemediationWindowChange: (ChecklistItem, RemediationWindow) -> Unit,
+    onItemAssigneeChange: (ChecklistItem, String) -> Unit,
     onItemNotesChange: (ChecklistItem, String) -> Unit,
     onCapturePhotoClick: (ChecklistItem) -> Unit,
     onRemovePhotoClick: (ChecklistItem) -> Unit,
@@ -89,6 +97,8 @@ fun InspectionDetailScreen(
     onManagerSignatureSaved: (String) -> Unit,
     onClearManagerSignature: () -> Unit,
     onManagerRemarksChange: (String) -> Unit,
+    onStampGpsClick: () -> Unit,
+    onReInspectClick: () -> Unit,
     onExportPdfClick: () -> Unit,
     onConsumeExportedPdf: () -> Unit
 ) {
@@ -235,6 +245,16 @@ fun InspectionDetailScreen(
         } else {
             ""
         }
+        val gpsDisplay = if (detail.inspection.latitude != null && detail.inspection.longitude != null) {
+            String.format(
+                Locale.US,
+                "GPS: %.5f, %.5f",
+                detail.inspection.latitude,
+                detail.inspection.longitude
+            )
+        } else {
+            "GPS: Not recorded"
+        }
 
         var draftManagerRemarks by remember(detail.inspection.id) {
             mutableStateOf(detail.inspection.managerRemarks)
@@ -292,6 +312,29 @@ fun InspectionDetailScreen(
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        Text(
+                            text = gpsDisplay,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onStampGpsClick,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Stamp GPS", style = MaterialTheme.typography.labelMedium)
+                            }
+                            OutlinedButton(
+                                onClick = onReInspectClick,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Re-Inspect", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
 
                         Spacer(modifier = Modifier.height(2.dp))
 
@@ -375,12 +418,16 @@ fun InspectionDetailScreen(
 
             items(
                 items = detail.items,
-                key = { it.id }
+                key = { it.id },
+                contentType = { "checklist_item" }
             ) { item ->
                 ChecklistItemCard(
                     item = item,
+                    inspectionCreatedAtEpochMs = detail.inspection.createdAtEpochMs,
                     onStatusSelected = { status -> onItemStatusChange(item, status) },
                     onSeveritySelected = { severity -> onItemSeverityChange(item, severity) },
+                    onRemediationWindowSelected = { window -> onItemRemediationWindowChange(item, window) },
+                    onAssigneeChanged = { assignee -> onItemAssigneeChange(item, assignee) },
                     onNotesChanged = { notes -> onItemNotesChange(item, notes) },
                     onCapturePhoto = { onCapturePhotoClick(item) },
                     onRemovePhoto = { onRemovePhotoClick(item) },
@@ -506,11 +553,15 @@ private fun StatusCountBadge(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChecklistItemCard(
     item: ChecklistItem,
+    inspectionCreatedAtEpochMs: Long,
     onStatusSelected: (ChecklistItemStatus) -> Unit,
     onSeveritySelected: (DefectSeverity) -> Unit,
+    onRemediationWindowSelected: (RemediationWindow) -> Unit,
+    onAssigneeChanged: (String) -> Unit,
     onNotesChanged: (String) -> Unit,
     onCapturePhoto: () -> Unit,
     onRemovePhoto: () -> Unit,
@@ -519,6 +570,10 @@ private fun ChecklistItemCard(
     val context = LocalContext.current
     var draftNotes by remember(item.id) { mutableStateOf(item.notes) }
     var isEditingNotes by remember(item.id) { mutableStateOf(false) }
+
+    var draftAssignee by remember(item.id) { mutableStateOf(item.assigneeName) }
+    var isEditingAssignee by remember(item.id) { mutableStateOf(false) }
+
     val needsPhoto = item.isMissingRequiredPhoto()
 
     LaunchedEffect(item.notes) {
@@ -526,11 +581,29 @@ private fun ChecklistItemCard(
             draftNotes = item.notes
         }
     }
-
     LaunchedEffect(draftNotes, isEditingNotes) {
         if (isEditingNotes && draftNotes != item.notes) {
             delay(250L)
             onNotesChanged(draftNotes)
+        }
+    }
+
+    LaunchedEffect(item.assigneeName) {
+        if (!isEditingAssignee && item.assigneeName != draftAssignee) {
+            draftAssignee = item.assigneeName
+        }
+    }
+    LaunchedEffect(draftAssignee, isEditingAssignee) {
+        if (isEditingAssignee && draftAssignee != item.assigneeName) {
+            delay(250L)
+            onAssigneeChanged(draftAssignee)
+        }
+    }
+
+    val dueDateText = remember(item.remediationWindow, inspectionCreatedAtEpochMs) {
+        item.dueDateEpochMs(inspectionCreatedAtEpochMs)?.let { dueMs ->
+            val fmt = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault())
+            "Target due: ${fmt.format(Date(dueMs))}"
         }
     }
 
@@ -615,7 +688,7 @@ private fun ChecklistItemCard(
             }
 
             if (item.status == ChecklistItemStatus.FAIL) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Defect Severity",
                         style = MaterialTheme.typography.labelMedium,
@@ -651,6 +724,58 @@ private fun ChecklistItemCard(
                             )
                         }
                     }
+
+                    Text(
+                        text = "Target Remediation Window",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        RemediationWindow.entries.forEach { window ->
+                            val selected = item.remediationWindow == window
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onRemediationWindowSelected(window) },
+                                label = {
+                                    Text(
+                                        text = window.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            )
+                        }
+                    }
+
+                    if (dueDateText != null) {
+                        Text(
+                            text = dueDateText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = draftAssignee,
+                        onValueChange = { updated -> draftAssignee = updated },
+                        label = { Text("Responsible Assignee / Contractor") },
+                        placeholder = { Text("e.g., Electrical Team / T. Khumalo") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { state ->
+                                isEditingAssignee = state.isFocused
+                                if (!state.isFocused && draftAssignee != item.assigneeName) {
+                                    onAssigneeChanged(draftAssignee)
+                                }
+                            }
+                    )
                 }
             }
 

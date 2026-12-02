@@ -7,6 +7,7 @@ import com.sitecheck.app.data.local.DefectSeverity
 import com.sitecheck.app.data.local.Inspection
 import com.sitecheck.app.data.local.InspectionDao
 import com.sitecheck.app.data.local.InspectionWithItems
+import com.sitecheck.app.data.local.RemediationWindow
 import com.sitecheck.app.data.local.SyncStatus
 import kotlinx.coroutines.flow.Flow
 import java.io.File
@@ -53,6 +54,8 @@ class InspectionRepository(
                     title = title,
                     status = ChecklistItemStatus.NA,
                     severity = DefectSeverity.MEDIUM,
+                    remediationWindow = RemediationWindow.NONE,
+                    assigneeName = "",
                     notes = ""
                 )
             }
@@ -91,6 +94,8 @@ class InspectionRepository(
                     title = prev.title,
                     status = ChecklistItemStatus.NA,
                     severity = prev.severity,
+                    remediationWindow = prev.remediationWindow,
+                    assigneeName = prev.assigneeName,
                     notes = carryNote,
                     photoFilePath = null
                 )
@@ -116,6 +121,8 @@ class InspectionRepository(
                 title = cleanTitle,
                 status = ChecklistItemStatus.NA,
                 severity = DefectSeverity.MEDIUM,
+                remediationWindow = RemediationWindow.NONE,
+                assigneeName = "",
                 notes = ""
             )
         )
@@ -132,6 +139,19 @@ class InspectionRepository(
 
     suspend fun updateChecklistItemSeverity(item: ChecklistItem, newSeverity: DefectSeverity) {
         inspectionDao.updateChecklistItem(item.copy(severity = newSeverity))
+    }
+
+    suspend fun updateChecklistItemRemediation(
+        item: ChecklistItem,
+        remediationWindow: RemediationWindow,
+        assigneeName: String
+    ) {
+        inspectionDao.updateChecklistItem(
+            item.copy(
+                remediationWindow = remediationWindow,
+                assigneeName = assigneeName.trim()
+            )
+        )
     }
 
     suspend fun updateChecklistItemNotes(item: ChecklistItem, notes: String) {

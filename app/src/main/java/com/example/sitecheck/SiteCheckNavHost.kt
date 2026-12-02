@@ -1,5 +1,8 @@
 package com.sitecheck.app.ui.navigation
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,6 +17,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.sitecheck.app.SiteCheckApplication
+import com.sitecheck.app.data.location.LocationProvider
 import com.sitecheck.app.data.pdf.InspectionPdfGenerator
 import com.sitecheck.app.ui.camera.CameraCaptureScreen
 import com.sitecheck.app.ui.dashboard.DashboardScreen
@@ -93,6 +97,9 @@ fun SiteCheckNavHost(
             val pdfGenerator = remember(context) {
                 InspectionPdfGenerator(context.applicationContext)
             }
+            val locationProvider = remember(context) {
+                LocationProvider(context.applicationContext)
+            }
             val detailViewModel: InspectionDetailViewModel = viewModel(
                 key = "detail_$inspectionId",
                 factory = InspectionDetailViewModel.provideFactory(
@@ -103,6 +110,16 @@ fun SiteCheckNavHost(
             )
             val detail by detailViewModel.inspectionDetail.collectAsStateWithLifecycle()
             val pdfExportState by detailViewModel.pdfExportState.collectAsStateWithLifecycle()
+
+            val locationPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestMultiplePermissions()
+            ) { permissions ->
+                val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                        permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+                if (granted) {
+                    detailViewModel.captureGpsLocation(locationProvider)
+                }
+            }
 
             val savedPhotoState by backStackEntry.savedStateHandle
                 .getStateFlow<String?>(CAPTURED_PHOTO_PATH_KEY, null)
@@ -129,6 +146,8 @@ fun SiteCheckNavHost(
                 onDeleteChecklistItem = detailViewModel::deleteChecklistItem,
                 onItemStatusChange = detailViewModel::setItemStatus,
                 onItemSeverityChange = detailViewModel::setItemSeverity,
+                onItemRemediationWindowChange = detailViewModel::setItemRemediationWindow,
+                onItemAssigneeChange = detailViewModel::updateItemAssignee,
                 onItemNotesChange = detailViewModel::updateItemNotes,
                 onCapturePhotoClick = { item ->
                     navController.navigate(
@@ -144,6 +163,21 @@ fun SiteCheckNavHost(
                 onManagerSignatureSaved = detailViewModel::saveManagerSignaturePath,
                 onClearManagerSignature = detailViewModel::clearManagerSignaturePath,
                 onManagerRemarksChange = detailViewModel::updateManagerRemarks,
+                onStampGpsClick = {
+                    locationPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                },
+                onReInspectClick = {
+                    detailViewModel.reInspectCurrent(locationProvider) { newId ->
+                        navController.navigate(Screen.InspectionDetail.createRoute(newId)) {
+                            popUpTo(Screen.InspectionDetail.route) { inclusive = true }
+                        }
+                    }
+                },
                 onExportPdfClick = detailViewModel::generatePdfReport,
                 onConsumeExportedPdf = detailViewModel::consumeExportedPdfUri
             )

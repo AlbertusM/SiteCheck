@@ -6,12 +6,10 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import androidx.core.content.FileProvider
-import com.sitecheck.app.data.local.ChecklistItem
 import com.sitecheck.app.data.local.ChecklistItemStatus
 import com.sitecheck.app.data.local.DefectSeverity
 import com.sitecheck.app.data.local.InspectionWithItems
@@ -199,16 +197,28 @@ class InspectionPdfGenerator(
             } else {
                 emptyList()
             }
-            val severityLine = if (item.status == ChecklistItemStatus.FAIL) {
-                "Severity: ${item.severity.name}"
+
+            val remediationMeta = if (item.status == ChecklistItemStatus.FAIL) {
+                val dueStr = item.dueDateEpochMs(detail.inspection.createdAtEpochMs)?.let { dueMs ->
+                    " | Due: ${dateFormatter.format(Date(dueMs))}"
+                } ?: ""
+                val assigneeStr = if (item.assigneeName.isNotBlank()) {
+                    " | Assignee: ${item.assigneeName}"
+                } else {
+                    ""
+                }
+                "Severity: ${item.severity.name}$dueStr$assigneeStr"
             } else {
                 null
             }
+            val remediationLines = remediationMeta?.let {
+                wrapText(it, failPaint, contentWidth - 110f)
+            } ?: emptyList()
 
             val hasPhoto = !item.photoFilePath.isNullOrBlank() && File(item.photoFilePath).exists()
             val textBlockHeight = 16f +
                     (lines.size * 13f) +
-                    (if (severityLine != null) 13f else 0f) +
+                    (remediationLines.size * 13f) +
                     (noteLines.size * 12.5f) +
                     10f
             val photoBlockHeight = if (hasPhoto) 68f else 0f
@@ -234,8 +244,8 @@ class InspectionPdfGenerator(
                 itemY += 13f
             }
 
-            if (severityLine != null) {
-                canvas.drawText(severityLine, margin + 10f, itemY, failPaint)
+            for (rLine in remediationLines) {
+                canvas.drawText(rLine, margin + 10f, itemY, failPaint)
                 itemY += 13f
             }
 

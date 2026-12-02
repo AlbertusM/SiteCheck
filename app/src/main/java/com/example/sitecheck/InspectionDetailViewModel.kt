@@ -8,6 +8,7 @@ import com.sitecheck.app.data.local.ChecklistItem
 import com.sitecheck.app.data.local.ChecklistItemStatus
 import com.sitecheck.app.data.local.DefectSeverity
 import com.sitecheck.app.data.local.InspectionWithItems
+import com.sitecheck.app.data.local.RemediationWindow
 import com.sitecheck.app.data.location.LocationProvider
 import com.sitecheck.app.data.pdf.InspectionPdfGenerator
 import com.sitecheck.app.data.repository.InspectionRepository
@@ -65,6 +66,26 @@ class InspectionDetailViewModel(
     fun setItemSeverity(item: ChecklistItem, severity: DefectSeverity) {
         viewModelScope.launch {
             repository.updateChecklistItemSeverity(item, severity)
+        }
+    }
+
+    fun setItemRemediationWindow(item: ChecklistItem, window: RemediationWindow) {
+        viewModelScope.launch {
+            repository.updateChecklistItemRemediation(
+                item = item,
+                remediationWindow = window,
+                assigneeName = item.assigneeName
+            )
+        }
+    }
+
+    fun updateItemAssignee(item: ChecklistItem, assigneeName: String) {
+        viewModelScope.launch {
+            repository.updateChecklistItemRemediation(
+                item = item,
+                remediationWindow = item.remediationWindow,
+                assigneeName = assigneeName
+            )
         }
     }
 
