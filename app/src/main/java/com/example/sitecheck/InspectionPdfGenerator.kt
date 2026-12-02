@@ -3,12 +3,15 @@ package com.sitecheck.app.data.pdf
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.sitecheck.app.data.local.ChecklistItem
 import com.sitecheck.app.data.local.ChecklistItemStatus
 import com.sitecheck.app.data.local.DefectSeverity
 import com.sitecheck.app.data.local.InspectionWithItems
@@ -19,60 +22,96 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
 
 class InspectionPdfGenerator(
     private val context: Context
 ) {
-    private val pageWidth = 595
-    private val pageHeight = 842
+    private val pageWidth = 595   // A4 width in points (72 dpi)
+    private val pageHeight = 842  // A4 height in points (72 dpi)
     private val margin = 36f
+    private val contentWidth = pageWidth - (margin * 2f)
 
     suspend fun generateReport(detail: InspectionWithItems): Uri = withContext(Dispatchers.IO) {
-        val document = PdfDocument()
+        val reportsDir = File(context.filesDir, "reports").apply {
+            if (!exists()) mkdirs()
+        }
+
+        val safeSiteName = detail.inspection.siteName
+            .replace(Regex("[^A-Za-z0-9_-]"), "_")
+            .ifBlank { "Inspection" }
+        val fileName = "SiteCheck_Audit_${detail.inspection.id}_${safeSiteName}_${System.currentTimeMillis()}.pdf"
+        val outFile = File(reportsDir, fileName)
+
+        val pdfDocument = PdfDocument()
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#0F172A")
-            textSize = 20f
+            textSize = 18f
             isFakeBoldText = true
         }
         val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#475569")
-            textSize = 11f
+            color = Color.parseColor("#334155")
+            textSize = 10.5f
         }
         val sectionHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#1E293B")
-            textSize = 13f
-            isFakeBoldText = true
-        }
-        val bodyBoldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#0F172A")
-            textSize = 11f
+            textSize = 12.5f
             isFakeBoldText = true
         }
         val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#334155")
-            textSize = 10.5f
+            color = Color.parseColor("#1E293B")
+            textSize = 10f
+        }
+        val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#475569")
+            textSize = 9.5f
         }
         val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#CBD5E1")
             strokeWidth = 1f
         }
+        val cardFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#F8FAFC")
+        }
+        val cardBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#E2E8F0")
+            style = Paint.Style.STROKE
+            strokeWidth = 1f
+        }
+        val passPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#15803D")
+            textSize = 10f
+            isFakeBoldText = true
+        }
+        val failPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#B91C1C")
+            textSize = 10f
+            isFakeBoldText = true
+        }
+        val naPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#64748B")
+            textSize = 10f
+            isFakeBoldText = true
+        }
+
+        val dateFormatter = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+        val formattedDate = dateFormatter.format(Date(detail.inspection.createdAtEpochMs))
 
         var pageNumber = 1
-        var page = document.startPage(
-            PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
-        )
+        var pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
+        var page = pdfDocument.startPage(pageInfo)
         var canvas = page.canvas
-        var y = margin + 18f
+        var y = margin + 14f
 
         fun startNewPage() {
-            document.finishPage(page)
-            pageNumber++
-            page = document.startPage(
-                PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
-            )
+            pdfDocument.finishPage(page)
+            pageNumber += 1
+            pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
+            page = pdfDocument.startPage(pageInfo)
             canvas = page.canvas
-            y = margin + 18f
+            y = margin + 14f
         }
 
         fun ensureSpace(neededHeight: Float) {
@@ -81,21 +120,10 @@ class InspectionPdfGenerator(
             }
         }
 
-        val dateFormatter = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault())
-        val formattedDate = dateFormatter.format(Date(detail.inspection.createdAtEpochMs))
-        val passCount = detail.items.count { it.status == ChecklistItemStatus.PASS }
-        val failCount = detail.items.count { it.status == ChecklistItemStatus.FAIL }
-        val naCount = detail.items.count { it.status == ChecklistItemStatus.NA }
-        val managerName = detail.inspection.siteManagerName.ifBlank { "Unassigned" }
-        val managerContact = if (detail.inspection.siteManagerContact.isNotBlank()) {
-            " (${detail.inspection.siteManagerContact})"
-        } else {
-            ""
-        }
-
-        // Header & Metadata
+        // Report Header
         canvas.drawText("SITECHECK FIELD INSPECTION REPORT", margin, y, titlePaint)
         y += 20f
+
         canvas.drawText(
             "Site: ${detail.inspection.siteName}  |  Date: $formattedDate",
             margin,
@@ -103,6 +131,7 @@ class InspectionPdfGenerator(
             subtitlePaint
         )
         y += 15f
+
         canvas.drawText(
             "Address: ${detail.inspection.siteAddress}",
             margin,
@@ -110,208 +139,259 @@ class InspectionPdfGenerator(
             subtitlePaint
         )
         y += 15f
+
+        val gpsText = if (detail.inspection.latitude != null && detail.inspection.longitude != null) {
+            String.format(
+                Locale.US,
+                "GPS: %.5f, %.5f",
+                detail.inspection.latitude,
+                detail.inspection.longitude
+            )
+        } else {
+            "GPS: Not recorded"
+        }
         canvas.drawText(
-            "Lead Inspector: ${detail.inspection.inspectorName}  |  Sync Status: ${detail.inspection.syncStatus.name}",
+            "Lead Inspector: ${detail.inspection.inspectorName}  |  $gpsText",
             margin,
             y,
             subtitlePaint
         )
         y += 15f
+
+        val managerName = detail.inspection.siteManagerName.ifBlank { "Unassigned" }
+        val managerContact = if (detail.inspection.siteManagerContact.isNotBlank()) {
+            " (${detail.inspection.siteManagerContact})"
+        } else {
+            ""
+        }
         canvas.drawText(
-            "Site Manager: $managerName$managerContact",
+            "Site Manager: $managerName$managerContact  |  Sync: ${detail.inspection.syncStatus.name}",
             margin,
             y,
             subtitlePaint
         )
         y += 14f
-        canvas.drawLine(margin, y, pageWidth - margin, y, dividerPaint)
-        y += 20f
 
-        // Summary Row
-        canvas.drawText("AUDIT SUMMARY", margin, y, sectionHeaderPaint)
-        y += 18f
+        canvas.drawLine(margin, y, pageWidth - margin, y, dividerPaint)
+        y += 16f
+
+        // Summary Counts
+        val passCount = detail.items.count { it.status == ChecklistItemStatus.PASS }
+        val failCount = detail.items.count { it.status == ChecklistItemStatus.FAIL }
+        val naCount = detail.items.count { it.status == ChecklistItemStatus.NA }
+        val criticalCount = detail.items.count {
+            it.status == ChecklistItemStatus.FAIL && it.severity == DefectSeverity.CRITICAL
+        }
+
         canvas.drawText(
-            "PASS: $passCount    |    FAIL: $failCount    |    N/A: $naCount    |    TOTAL ITEMS: ${detail.items.size}",
+            "Summary — PASS: $passCount   |   FAIL: $failCount (Critical: $criticalCount)   |   N/A: $naCount   |   Total Items: ${detail.items.size}",
             margin,
             y,
-            bodyBoldPaint
+            sectionHeaderPaint
         )
-        y += 22f
-        canvas.drawLine(margin, y, pageWidth - margin, y, dividerPaint)
         y += 20f
 
         // Checklist Items
-        canvas.drawText("CHECKLIST FINDINGS", margin, y, sectionHeaderPaint)
-        y += 20f
-
-        for ((index, item) in detail.items.withIndex()) {
-            val photoBitmap = item.photoFilePath?.let { loadScaledBitmap(it, maxSide = 220) }
-            val photoHeight = if (photoBitmap != null) 120f else 0f
-            val notesHeight = if (item.notes.isNotBlank()) 18f else 0f
-            val rowBlockHeight = 36f + notesHeight + photoHeight
-
-            ensureSpace(rowBlockHeight)
-
-            val statusColor = when (item.status) {
-                ChecklistItemStatus.PASS -> Color.parseColor("#16A34A")
-                ChecklistItemStatus.FAIL -> Color.parseColor("#DC2626")
-                ChecklistItemStatus.NA -> Color.parseColor("#475569")
-            }
-            val statusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = statusColor
-                textSize = 10.5f
-                isFakeBoldText = true
-            }
-
-            val badgeText = if (item.status == ChecklistItemStatus.FAIL) {
-                "[FAIL - ${item.severity.name}]"
+        detail.items.forEachIndexed { index, item ->
+            val lines = wrapText("${index + 1}. ${item.title}", bodyPaint, contentWidth - 110f)
+            val noteLines = if (item.notes.isNotBlank()) {
+                wrapText("Notes: ${item.notes}", notePaint, contentWidth - 110f)
             } else {
-                "[${item.status.name}]"
+                emptyList()
             }
-
-            val itemTitleText = "${index + 1}. ${item.title}"
-            val safeTitle = if (itemTitleText.length > 66) {
-                itemTitleText.take(63) + "..."
+            val severityLine = if (item.status == ChecklistItemStatus.FAIL) {
+                "Severity: ${item.severity.name}"
             } else {
-                itemTitleText
+                null
             }
-            canvas.drawText(safeTitle, margin, y, bodyBoldPaint)
-            canvas.drawText(badgeText, pageWidth - margin - 115f, y, statusPaint)
-            y += 16f
 
-            if (item.notes.isNotBlank()) {
-                val safeNotes = if (item.notes.length > 95) {
-                    "Notes: ${item.notes.take(92)}..."
-                } else {
-                    "Notes: ${item.notes}"
+            val hasPhoto = !item.photoFilePath.isNullOrBlank() && File(item.photoFilePath).exists()
+            val textBlockHeight = 16f +
+                    (lines.size * 13f) +
+                    (if (severityLine != null) 13f else 0f) +
+                    (noteLines.size * 12.5f) +
+                    10f
+            val photoBlockHeight = if (hasPhoto) 68f else 0f
+            val rowHeight = max(textBlockHeight, photoBlockHeight) + 8f
+
+            ensureSpace(rowHeight + 8f)
+
+            val boxRect = RectF(margin, y - 8f, pageWidth - margin, y + rowHeight - 8f)
+            canvas.drawRoundRect(boxRect, 6f, 6f, cardFillPaint)
+            canvas.drawRoundRect(boxRect, 6f, 6f, cardBorderPaint)
+
+            var itemY = y + 4f
+            val statusPaint = when (item.status) {
+                ChecklistItemStatus.PASS -> passPaint
+                ChecklistItemStatus.FAIL -> failPaint
+                ChecklistItemStatus.NA -> naPaint
+            }
+            canvas.drawText(item.status.name, margin + 10f, itemY, statusPaint)
+            itemY += 14f
+
+            for (line in lines) {
+                canvas.drawText(line, margin + 10f, itemY, bodyPaint)
+                itemY += 13f
+            }
+
+            if (severityLine != null) {
+                canvas.drawText(severityLine, margin + 10f, itemY, failPaint)
+                itemY += 13f
+            }
+
+            for (nLine in noteLines) {
+                canvas.drawText(nLine, margin + 10f, itemY, notePaint)
+                itemY += 12.5f
+            }
+
+            if (hasPhoto && item.photoFilePath != null) {
+                val thumb = decodeSampledBitmap(item.photoFilePath, reqWidth = 180, reqHeight = 140)
+                if (thumb != null) {
+                    val destRect = RectF(
+                        pageWidth - margin - 76f,
+                        y - 2f,
+                        pageWidth - margin - 10f,
+                        y + 54f
+                    )
+                    drawBitmapFit(canvas, thumb, destRect)
+                    thumb.recycle()
                 }
-                canvas.drawText(safeNotes, margin + 8f, y, bodyPaint)
-                y += 16f
             }
 
-            if (photoBitmap != null) {
-                val drawWidth = 150
-                val drawHeight = 105
-                val destRect = Rect(
-                    (margin + 8f).toInt(),
-                    y.toInt(),
-                    (margin + 8f + drawWidth).toInt(),
-                    (y + drawHeight).toInt()
-                )
-                canvas.drawBitmap(photoBitmap, null, destRect, null)
-                photoBitmap.recycle()
-                y += drawHeight + 10f
-            }
-
-            canvas.drawLine(margin, y, pageWidth - margin, y, dividerPaint)
-            y += 14f
+            y += rowHeight + 6f
         }
 
         // Site Manager Remarks
         if (detail.inspection.managerRemarks.isNotBlank()) {
-            ensureSpace(56f)
-            canvas.drawText("SITE MANAGER REMARKS", margin, y, sectionHeaderPaint)
-            y += 16f
-            val safeRemarks = if (detail.inspection.managerRemarks.length > 100) {
-                detail.inspection.managerRemarks.take(97) + "..."
-            } else {
-                detail.inspection.managerRemarks
+            val remarkLines = wrapText(
+                detail.inspection.managerRemarks,
+                notePaint,
+                contentWidth - 20f
+            )
+            val blockHeight = 28f + (remarkLines.size * 12.5f)
+            ensureSpace(blockHeight + 10f)
+
+            canvas.drawText("Site Manager Remarks", margin, y + 6f, sectionHeaderPaint)
+            y += 20f
+            for (rLine in remarkLines) {
+                canvas.drawText(rLine, margin, y, notePaint)
+                y += 12.5f
             }
-            canvas.drawText(safeRemarks, margin, y, bodyPaint)
-            y += 22f
+            y += 10f
         }
 
-        // Dual Sign-Off Block (Side-by-Side)
-        ensureSpace(150f)
-        canvas.drawText("DUAL SIGN-OFF", margin, y, sectionHeaderPaint)
-        y += 18f
+        // Sign-Off Section (Lead Inspector + Site Manager)
+        val signatureBoxHeight = 96f
+        ensureSpace(signatureBoxHeight + 16f)
 
-        val col2X = margin + 270f
-        canvas.drawText("Lead Inspector: ${detail.inspection.inspectorName}", margin, y, bodyBoldPaint)
-        canvas.drawText("Site Manager: $managerName", col2X, y, bodyBoldPaint)
-        y += 12f
+        canvas.drawText("Sign-Off & Acknowledgement", margin, y + 6f, sectionHeaderPaint)
+        y += 16f
 
-        val inspectorSigBitmap = detail.inspection.signatureFilePath?.let { loadScaledBitmap(it, maxSide = 400) }
-        val managerSigBitmap = detail.inspection.managerSignatureFilePath?.let { loadScaledBitmap(it, maxSide = 400) }
+        val halfWidth = (contentWidth - 14f) / 2f
+        val leftBox = RectF(margin, y, margin + halfWidth, y + signatureBoxHeight)
+        val rightBox = RectF(margin + halfWidth + 14f, y, pageWidth - margin, y + signatureBoxHeight)
 
-        if (inspectorSigBitmap != null) {
-            val sigRect = Rect(
-                margin.toInt(),
-                y.toInt(),
-                (margin + 210f).toInt(),
-                (y + 80f).toInt()
-            )
-            canvas.drawBitmap(inspectorSigBitmap, null, sigRect, null)
-            inspectorSigBitmap.recycle()
-        } else {
-            canvas.drawText("No inspector signature", margin, y + 24f, bodyPaint)
-        }
+        canvas.drawRoundRect(leftBox, 6f, 6f, cardFillPaint)
+        canvas.drawRoundRect(leftBox, 6f, 6f, cardBorderPaint)
+        canvas.drawRoundRect(rightBox, 6f, 6f, cardFillPaint)
+        canvas.drawRoundRect(rightBox, 6f, 6f, cardBorderPaint)
 
-        if (managerSigBitmap != null) {
-            val sigRect = Rect(
-                col2X.toInt(),
-                y.toInt(),
-                (col2X + 210f).toInt(),
-                (y + 80f).toInt()
-            )
-            canvas.drawBitmap(managerSigBitmap, null, sigRect, null)
-            managerSigBitmap.recycle()
-        } else {
-            canvas.drawText("No manager signature", col2X, y + 24f, bodyPaint)
-        }
-
-        document.finishPage(page)
-
-        val reportsDir = File(context.filesDir, "reports").apply {
-            if (!exists()) mkdirs()
-        }
-        val pdfFile = File(
-            reportsDir,
-            "SiteCheck_Audit_${detail.inspection.id}_${System.currentTimeMillis()}.pdf"
+        canvas.drawText("Lead Inspector: ${detail.inspection.inspectorName}", leftBox.left + 8f, leftBox.top + 14f, notePaint)
+        drawSignatureIntoBox(
+            canvas = canvas,
+            path = detail.inspection.signatureFilePath,
+            box = RectF(leftBox.left + 8f, leftBox.top + 20f, leftBox.right - 8f, leftBox.bottom - 8f),
+            fallbackLabel = "No inspector signature",
+            notePaint = notePaint
         )
-        FileOutputStream(pdfFile).use { out ->
-            document.writeTo(out)
-            out.flush()
-        }
-        document.close()
 
-        FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            pdfFile
+        canvas.drawText("Site Manager: $managerName", rightBox.left + 8f, rightBox.top + 14f, notePaint)
+        drawSignatureIntoBox(
+            canvas = canvas,
+            path = detail.inspection.managerSignatureFilePath,
+            box = RectF(rightBox.left + 8f, rightBox.top + 20f, rightBox.right - 8f, rightBox.bottom - 8f),
+            fallbackLabel = "No manager signature",
+            notePaint = notePaint
         )
+
+        pdfDocument.finishPage(page)
+
+        FileOutputStream(outFile).use { stream ->
+            pdfDocument.writeTo(stream)
+        }
+        pdfDocument.close()
+
+        val authority = "${context.packageName}.fileprovider"
+        FileProvider.getUriForFile(context, authority, outFile)
     }
 
-    private fun loadScaledBitmap(filePath: String, maxSide: Int): Bitmap? {
-        val file = File(filePath)
-        if (!file.exists()) return null
-
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-        var sampleSize = 1
-        val longest = maxOf(bounds.outWidth, bounds.outHeight)
-        while (longest / sampleSize > maxSide * 2) {
-            sampleSize *= 2
-        }
-
-        val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val decoded = BitmapFactory.decodeFile(file.absolutePath, decodeOptions) ?: return null
-
-        val ratio = minOf(
-            maxSide.toFloat() / decoded.width.toFloat(),
-            maxSide.toFloat() / decoded.height.toFloat()
-        ).coerceAtMost(1f)
-
-        val targetW = (decoded.width * ratio).toInt().coerceAtLeast(1)
-        val targetH = (decoded.height * ratio).toInt().coerceAtLeast(1)
-        return if (targetW != decoded.width || targetH != decoded.height) {
-            Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
-                if (it != decoded) decoded.recycle()
+    private fun drawSignatureIntoBox(
+        canvas: Canvas,
+        path: String?,
+        box: RectF,
+        fallbackLabel: String,
+        notePaint: Paint
+    ) {
+        if (!path.isNullOrBlank() && File(path).exists()) {
+            val bmp = decodeSampledBitmap(path, reqWidth = 300, reqHeight = 120)
+            if (bmp != null) {
+                drawBitmapFit(canvas, bmp, box)
+                bmp.recycle()
+                return
             }
-        } else {
-            decoded
         }
+        canvas.drawText(fallbackLabel, box.left + 4f, box.centerY(), notePaint)
+    }
+
+    private fun drawBitmapFit(canvas: Canvas, bitmap: Bitmap, target: RectF) {
+        if (bitmap.width <= 0 || bitmap.height <= 0) return
+        val scale = min(target.width() / bitmap.width, target.height() / bitmap.height)
+        val drawW = bitmap.width * scale
+        val drawH = bitmap.height * scale
+        val left = target.left + (target.width() - drawW) / 2f
+        val top = target.top + (target.height() - drawH) / 2f
+        val dest = RectF(left, top, left + drawW, top + drawH)
+        canvas.drawBitmap(bitmap, null, dest, null)
+    }
+
+    private fun decodeSampledBitmap(path: String, reqWidth: Int, reqHeight: Int): Bitmap? {
+        val options = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+        }
+        BitmapFactory.decodeFile(path, options)
+        if (options.outWidth <= 0 || options.outHeight <= 0) return null
+
+        var inSampleSize = 1
+        while (options.outHeight / inSampleSize > reqHeight || options.outWidth / inSampleSize > reqWidth) {
+            inSampleSize *= 2
+        }
+
+        val decodeOptions = BitmapFactory.Options().apply {
+            this.inSampleSize = max(1, inSampleSize)
+        }
+        return BitmapFactory.decodeFile(path, decodeOptions)
+    }
+
+    private fun wrapText(text: String, paint: Paint, maxWidth: Float): List<String> {
+        if (text.isBlank()) return emptyList()
+        val words = text.trim().split(Regex("\\s+"))
+        val lines = mutableListOf<String>()
+        var current = StringBuilder()
+
+        for (word in words) {
+            val candidate = if (current.isEmpty()) word else "${current} $word"
+            if (paint.measureText(candidate) <= maxWidth) {
+                current = StringBuilder(candidate)
+            } else {
+                if (current.isNotEmpty()) {
+                    lines.add(current.toString())
+                }
+                current = StringBuilder(word)
+            }
+        }
+        if (current.isNotEmpty()) {
+            lines.add(current.toString())
+        }
+        return lines
     }
 }

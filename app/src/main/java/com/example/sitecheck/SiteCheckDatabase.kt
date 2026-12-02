@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Inspection::class, ChecklistItem::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(SiteCheckConverters::class)
@@ -36,6 +36,13 @@ abstract class SiteCheckDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE inspections ADD COLUMN latitude REAL")
+                db.execSQL("ALTER TABLE inspections ADD COLUMN longitude REAL")
+            }
+        }
+
         fun getInstance(context: Context): SiteCheckDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -43,7 +50,7 @@ abstract class SiteCheckDatabase : RoomDatabase() {
                     SiteCheckDatabase::class.java,
                     "sitecheck.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                 INSTANCE = instance
                 instance

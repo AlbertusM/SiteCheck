@@ -1,5 +1,6 @@
 package com.sitecheck.app.data.repository
 
+import android.content.Context
 import com.sitecheck.app.data.local.ChecklistItem
 import com.sitecheck.app.data.local.ChecklistItemStatus
 import com.sitecheck.app.data.local.DefectSeverity
@@ -11,7 +12,8 @@ import kotlinx.coroutines.flow.Flow
 import java.io.File
 
 class InspectionRepository(
-    private val inspectionDao: InspectionDao
+    private val inspectionDao: InspectionDao,
+    private val appContext: Context? = null
 ) {
     fun observeInspections(): Flow<List<InspectionWithItems>> =
         inspectionDao.observeInspectionsWithItems()
@@ -28,6 +30,8 @@ class InspectionRepository(
         inspectorName: String,
         siteManagerName: String,
         siteManagerContact: String,
+        latitude: Double? = null,
+        longitude: Double? = null,
         template: AuditTemplate = AuditTemplate.GENERAL_SAFETY
     ): Long {
         val inspection = Inspection(
@@ -36,6 +40,8 @@ class InspectionRepository(
             inspectorName = inspectorName.trim(),
             siteManagerName = siteManagerName.trim(),
             siteManagerContact = siteManagerContact.trim(),
+            latitude = latitude,
+            longitude = longitude,
             createdAtEpochMs = System.currentTimeMillis(),
             syncStatus = SyncStatus.PENDING
         )
@@ -55,6 +61,52 @@ class InspectionRepository(
         return inspectionId
     }
 
+    suspend fun duplicateForReInspection(
+        source: InspectionWithItems,
+        latitude: Double? = null,
+        longitude: Double? = null
+    ): Long {
+        val newInspection = Inspection(
+            siteName = source.inspection.siteName,
+            siteAddress = source.inspection.siteAddress,
+            inspectorName = source.inspection.inspectorName,
+            siteManagerName = source.inspection.siteManagerName,
+            siteManagerContact = source.inspection.siteManagerContact,
+            latitude = latitude ?: source.inspection.latitude,
+            longitude = longitude ?: source.inspection.longitude,
+            createdAtEpochMs = System.currentTimeMillis(),
+            syncStatus = SyncStatus.PENDING
+        )
+        val newId = inspectionDao.insertInspection(newInspection)
+        if (source.items.isNotEmpty()) {
+            val clonedItems = source.items.map { prev ->
+                val carryNote = if (prev.status == ChecklistItemStatus.FAIL) {
+                    if (prev.notes.isNotBlank()) "Prev FAIL (${prev.severity.name}): ${prev.notes}"
+                    else "Prev FAIL (${prev.severity.name}) - verify fix"
+                } else {
+                    ""
+                }
+                ChecklistItem(
+                    inspectionId = newId,
+                    title = prev.title,
+                    status = ChecklistItemStatus.NA,
+                    severity = prev.severity,
+                    notes = carryNote,
+                    photoFilePath = null
+                )
+            }
+            inspectionDao.insertChecklistItems(clonedItems)
+        }
+        return newId
+    }
+
+    suspend fun updateCoordinates(inspectionId: Long, latitude: Double, longitude: Double) {
+        val existing = inspectionDao.getInspectionById(inspectionId) ?: return
+        inspectionDao.updateInspection(
+            existing.copy(latitude = latitude, longitude = longitude)
+        )
+    }
+
     suspend fun addCustomChecklistItem(inspectionId: Long, title: String): Long {
         val cleanTitle = title.trim()
         require(cleanTitle.isNotEmpty()) { "Checklist item title cannot be blank." }
@@ -70,12 +122,7 @@ class InspectionRepository(
     }
 
     suspend fun deleteChecklistItem(item: ChecklistItem) {
-        item.photoFilePath?.let { path ->
-            val file = File(path)
-            if (file.exists()) {
-                file.delete()
-            }
-        }
+        deleteFileIfExists(item.photoFilePath)
         inspectionDao.deleteChecklistItemById(item.id)
     }
 
@@ -120,6 +167,28 @@ class InspectionRepository(
     }
 
     suspend fun deleteInspection(inspectionId: Long) {
+        val existing = inspectionDao.getInspectionById(inspectionId)
+        deleteFileIfExists(existing?.signatureFilePath)
+        deleteFileIfExists(existing?.managerSignatureFilePath)
+
+        appContext?.let { ctx ->
+            val photosDir = File(ctx.filesDir, "photos")
+            photosDir.listFiles { f -> f.name.startsWith("defect_${inspectionId}_") }
+                ?.forEach { it.delete() }
+
+            val reportsDir = File(ctx.filesDir, "reports")
+            reportsDir.listFiles { f -> f.name.startsWith("SiteCheck_Audit_${inspectionId}_") }
+                ?.forEach { it.delete() }
+        }
+
         inspectionDao.deleteInspectionById(inspectionId)
+    }
+
+    private fun deleteFileIfExists(path: String?) {
+        if (path.isNullOrBlank()) return
+        val file = File(path)
+        if (file.exists()) {
+            file.delete()
+        }
     }
 }

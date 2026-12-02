@@ -8,6 +8,7 @@ import com.sitecheck.app.data.local.ChecklistItem
 import com.sitecheck.app.data.local.ChecklistItemStatus
 import com.sitecheck.app.data.local.DefectSeverity
 import com.sitecheck.app.data.local.InspectionWithItems
+import com.sitecheck.app.data.location.LocationProvider
 import com.sitecheck.app.data.pdf.InspectionPdfGenerator
 import com.sitecheck.app.data.repository.InspectionRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -119,6 +120,26 @@ class InspectionDetailViewModel(
     fun updateManagerRemarks(remarks: String) {
         viewModelScope.launch {
             repository.updateManagerRemarks(inspectionId, remarks)
+        }
+    }
+
+    fun captureGpsLocation(locationProvider: LocationProvider) {
+        viewModelScope.launch {
+            val coords = locationProvider.getCurrentCoordinates() ?: return@launch
+            repository.updateCoordinates(inspectionId, coords.latitude, coords.longitude)
+        }
+    }
+
+    fun reInspectCurrent(locationProvider: LocationProvider, onDuplicated: (Long) -> Unit) {
+        val current = inspectionDetail.value ?: return
+        viewModelScope.launch {
+            val coords = locationProvider.getCurrentCoordinates()
+            val newId = repository.duplicateForReInspection(
+                source = current,
+                latitude = coords?.latitude,
+                longitude = coords?.longitude
+            )
+            onDuplicated(newId)
         }
     }
 

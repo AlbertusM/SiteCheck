@@ -35,6 +35,8 @@ data class Inspection(
     val siteManagerName: String = "",
     val siteManagerContact: String = "",
     val managerRemarks: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     val syncStatus: SyncStatus = SyncStatus.PENDING,
     val signatureFilePath: String? = null,
